@@ -6,7 +6,10 @@ import ChikiBamCore
 final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private let singleInstance = SingleInstance()
-    private var panel: NSPanel?
+    private var panel: OverlayPanel?
+    private var windowState: OverlayWindowState?
+    private var stealth: StealthController?
+    private var hotkeys: HotkeyCenter?
 
     func applicationWillFinishLaunching(_ notification: Notification) {
         // Второй экземпляр просит первый показать окно и сразу выходит.
@@ -18,33 +21,156 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Приложение — фоновый оверлей: без иконки в Dock и без главного меню.
         NSApp.setActivationPolicy(.accessory)
+        installEditMenu()
         observeShowRequests()
+        observeSystemChanges()
         showPanel()
+        registerHotkeys()
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         false
     }
 
-    // MARK: - Панель (пустая заглушка; настоящий оверлей — шаг 4)
-
-    private func makePanel() -> NSPanel {
-        let panel = NSPanel(
-            contentRect: NSRect(x: 0, y: 0, width: 480, height: 280),
-            styleMask: [.titled, .closable],
-            backing: .buffered,
-            defer: false
-        )
-        panel.title = "ChikiBam"
-        panel.center()
-        return panel
+    func applicationWillTerminate(_ notification: Notification) {
+        hotkeys?.unregisterAll()
+        windowState?.flushSave()
     }
+
+    // MARK: - Горячие клавиши
+
+    private func registerHotkeys() {
+        let center = HotkeyCenter { [weak self] action in
+            self?.handleHotkey(action)
+        }
+        center.register(HotkeyDefaults.bindings)
+        hotkeys = center
+    }
+
+    private func handleHotkey(_ action: HotkeyAction) {
+        AppLog.shared.write("hotkey: \(action.rawValue)")
+        switch action {
+        case .toggleOverlay:
+            toggleOverlay()
+        case .focusInput:
+            showPanel()
+            panel?.focus()
+        case .clickThrough:
+            stealth?.toggleClickThrough()
+        case .opacityDown:
+            stealth?.adjustOpacity(by: -StealthSettings.opacityStep)
+        case .opacityUp:
+            stealth?.adjustOpacity(by: StealthSettings.opacityStep)
+        case .moveUp:
+            windowState?.moveBy(dx: 0, dy: 40)
+        case .moveDown:
+            windowState?.moveBy(dx: 0, dy: -40)
+        case .moveLeft:
+            windowState?.moveBy(dx: -40, dy: 0)
+        case .moveRight:
+            windowState?.moveBy(dx: 40, dy: 0)
+        case .quit:
+            NSApp.terminate(nil)
+        case .live, .recordNow, .screenshot, .clear:
+            // Эти действия появятся на шагах 10+/18/19/22 — пока только фиксируем в логе.
+            break
+        }
+    }
+
+    private func toggleOverlay() {
+        guard let panel else { return }
+        if panel.isVisible {
+            panel.hide()
+        } else {
+            panel.show()
+        }
+    }
+
+    // MARK: - Панель-оверлей
 
     private func showPanel() {
         if panel == nil {
-            panel = makePanel()
+            let panel = OverlayPanel()
+            let state = OverlayWindowState(panel: panel)
+            state.restoreOrPlaceInitial()
+            let stealth = StealthController(panel: panel, windowState: state)
+            self.panel = panel
+            self.windowState = state
+            self.stealth = stealth
+            observeWindowChanges(panel)
         }
-        panel?.makeKeyAndOrderFront(nil)
+        panel?.show()
+    }
+
+    /// Перетаскивание/ресайз окна → сохраняем состояние с задержкой.
+    private func observeWindowChanges(_ panel: OverlayPanel) {
+        let center = NotificationCenter.default
+        center.addObserver(
+            self,
+            selector: #selector(handleWindowMovedOrResized(_:)),
+            name: NSWindow.didMoveNotification,
+            object: panel
+        )
+        center.addObserver(
+            self,
+            selector: #selector(handleWindowMovedOrResized(_:)),
+            name: NSWindow.didResizeNotification,
+            object: panel
+        )
+    }
+
+    @objc private nonisolated func handleWindowMovedOrResized(_ notification: Notification) {
+        Task { @MainActor [weak self] in
+            self?.windowState?.scheduleSave()
+        }
+    }
+
+    // MARK: - Скрытое меню Edit (чтобы работали ⌘C/⌘V в полях)
+
+    /// У .accessory-приложения нет меню-бара, но ⌘C/⌘V/⌘X/⌘A/⌘Z обрабатываются главным меню —
+    /// поэтому ставим скрытое меню с пунктами Edit.
+    private func installEditMenu() {
+        let editMenu = NSMenu(title: "Edit")
+        editMenu.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")
+        let redo = editMenu.addItem(withTitle: "Redo", action: Selector(("redo:")), keyEquivalent: "z")
+        redo.keyEquivalentModifierMask = [.command, .shift]
+        editMenu.addItem(.separator())
+        editMenu.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        editMenu.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        editMenu.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        editMenu.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+
+        let editItem = NSMenuItem()
+        editItem.submenu = editMenu
+        let mainMenu = NSMenu()
+        mainMenu.addItem(editItem)
+        NSApp.mainMenu = mainMenu
+    }
+
+    // MARK: - Смена конфигурации дисплеев и пробуждение
+
+    private func observeSystemChanges() {
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(handleSystemChange(_:)),
+            name: NSApplication.didChangeScreenParametersNotification,
+            object: nil
+        )
+        NSWorkspace.shared.notificationCenter.addObserver(
+            self,
+            selector: #selector(handleSystemChange(_:)),
+            name: NSWorkspace.didWakeNotification,
+            object: nil
+        )
+    }
+
+    @objc private nonisolated func handleSystemChange(_ notification: Notification) {
+        Task { @MainActor [weak self] in
+            // Zoom/ScreenCaptureKit сбрасывают sharingType при смене окружения — переприменяем.
+            self?.panel?.pinOverlay()
+            // При смене/отключении дисплеев окно может оказаться вне экрана — подгоняем.
+            self?.windowState?.fitToVisibleScreens()
+        }
     }
 
     // MARK: - Запрос «показать окно» от второго экземпляра

@@ -33,13 +33,37 @@ export PATH="$HOME/Library/Developer/Toolchains/swift-6.0.3-RELEASE.xctoolchain/
 
 `scripts/build.sh` находит тулчейн сам (или берёт путь из переменной `SWIFT`).
 
+## Горячие клавиши (глобальные, ⌃⌥⌘…)
+
+| Комбинация | Действие |
+|---|---|
+| `⌃⌥⌘Space` | показать/скрыть оверлей |
+| `⌃⌥⌘L` | Live (шаг 18) |
+| `⌃⌥⌘R` | запись/ответ сейчас (шаг 18/22) |
+| `⌃⌥⌘S` | скриншот (шаг 10) |
+| `⌃⌥⌘I` | фокус ввода |
+| `⌃⌥⌘K` | очистить (шаг 19/26) |
+| `⌃⌥⌘T` | click-through |
+| `⌃⌥⌘[` / `⌃⌥⌘]` | прозрачность −/+ 0.1 |
+| `⌃⌥⌘↑ ↓ ← →` | сдвиг окна на 40 px |
+| `⌃⌥⌘Q` | выход |
+
+Все действия пишутся в `~/Library/Application Support/ChikiBam/chikibam.log`; если комбинацию
+не удалось зарегистрировать — там будет строка `SHORTCUT NOT AVAILABLE`.
+
 ## Структура
 
 ```
 Package.swift                  SwiftPM-пакет: ChikiBam (executable) + ChikiBamCore (библиотека)
-Sources/ChikiBam/              AppKit-приложение: main.swift, AppDelegate.swift
-Sources/ChikiBamCore/          Чистые модули без UI (текущие: AppInfo)
-Tests/ChikiBamCoreTests/       Тесты Swift Testing (AppInfo, Info.plist)
+Sources/ChikiBam/              AppKit-приложение: main.swift, AppDelegate.swift, SingleInstance.swift,
+                               OverlayPanel.swift (неактивирующая панель-оверлей), DragAreaView.swift,
+                               OverlayWindowState.swift (восстановление/сохранение фрейма окна),
+                               StealthController.swift (click-through и прозрачность),
+                               HotkeyCenter.swift (глобальные хоткеи на Carbon)
+Sources/ChikiBamCore/          Чистые модули без UI: AppInfo, AppNotifications, InstanceLock, OverlayGeometry,
+                               WindowState, WindowStateStore, StealthSettings, HotkeySpec, AppLog
+Tests/ChikiBamCoreTests/       Тесты Swift Testing (AppInfo, Info.plist, InstanceLock, OverlayGeometry,
+                               WindowState, StealthSettings, HotkeySpec, AppLog)
 Resources/Info.plist           Info.plist бандла: LSUIElement, LSMinimumSystemVersion 14.2,
                                NSScreenCaptureUsageDescription, NSAudioCaptureUsageDescription
 Resources/AppIcon.icns         Иконка бандла (генерируется scripts/make-icon.py)
