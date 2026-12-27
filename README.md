@@ -1,0 +1,50 @@
+# ChikiBam
+
+Нативный macOS-порт EasySobes: оверлей поверх звонка, невидимый при шаринге экрана, с захватом системного звука, транскрибацией и подсказками.
+
+- Bundle ID: `com.chikibam.app`
+- Минимальная ОС: macOS 14.2+
+- Архитектуры: `arm64 + x86_64`
+- Данные: `~/Library/Application Support/ChikiBam/`
+
+## Требования
+
+- macOS 14.2+ и Command Line Tools (`xcode-select --install`)
+- Тулчейн Swift 6.0.3: `./scripts/install-swift.sh` (качает официальный pkg с swift.org в `~/Library/Developer/Toolchains`, без Xcode и sudo).
+  Он нужен для `swift test` (Swift Testing) и `swift-format` — в Command Line Tools их нет.
+
+## Команды
+
+```bash
+./scripts/install-swift.sh                 # один раз: поставить тулчейн Swift 6.0.3
+swift build --product ChikiBam             # собрать бинарник
+./scripts/build.sh                         # собрать build/ChikiBam.app (debug, текущая архитектура)
+./scripts/build.sh --release --universal   # universal arm64+x86_64
+open build/ChikiBam.app                    # запустить
+swift test                                 # тесты (Swift Testing)
+python3 scripts/make-icon.py               # перегенерировать иконку (нужен Pillow)
+```
+
+`swift`/`swift test`/`swift build` нужно запускать тулчейном из `~/Library/Developer/Toolchains` — добавь его в PATH:
+
+```bash
+export PATH="$HOME/Library/Developer/Toolchains/swift-6.0.3-RELEASE.xctoolchain/usr/bin:$PATH"
+```
+
+`scripts/build.sh` находит тулчейн сам (или берёт путь из переменной `SWIFT`).
+
+## Структура
+
+```
+Package.swift                  SwiftPM-пакет: ChikiBam (executable) + ChikiBamCore (библиотека)
+Sources/ChikiBam/              AppKit-приложение: main.swift, AppDelegate.swift
+Sources/ChikiBamCore/          Чистые модули без UI (текущие: AppInfo)
+Tests/ChikiBamCoreTests/       Тесты Swift Testing (AppInfo, Info.plist)
+Resources/Info.plist           Info.plist бандла: LSUIElement, LSMinimumSystemVersion 14.2,
+                               NSScreenCaptureUsageDescription, NSAudioCaptureUsageDescription
+Resources/AppIcon.icns         Иконка бандла (генерируется scripts/make-icon.py)
+Resources/icon/icon-1024.png   Исходник иконки 1024×1024
+scripts/build.sh               Сборка .app: бандл + Info.plist + иконка + ad-hoc codesign (hardened runtime)
+scripts/install-swift.sh       Установка тулчейна Swift 6.0.3
+scripts/make-icon.py           Генерация AppIcon.icns (Pillow + iconutil)
+```
