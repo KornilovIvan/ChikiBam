@@ -10,6 +10,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var windowState: OverlayWindowState?
     private var stealth: StealthController?
     private var hotkeys: HotkeyCenter?
+    private var screenPermission: ScreenPermissionController?
+    private let screenshotService = ScreenshotService()
+    private var stealthCheck: StealthCheckController?
 
     func applicationWillFinishLaunching(_ notification: Notification) {
         // Второй экземпляр просит первый показать окно и сразу выходит.
@@ -24,8 +27,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         installEditMenu()
         observeShowRequests()
         observeSystemChanges()
-        showPanel()
         registerHotkeys()
+
+        // Оверлей показываем после онбординга разрешения на запись экрана.
+        let permission = ScreenPermissionController { [weak self] in
+            self?.showPanel()
+            self?.runStealthCheckOnStart()
+        }
+        screenPermission = permission
+        permission.start()
+    }
+
+    /// Временный запуск StealthCheck при старте (кнопка в UI появится на шаге 26).
+    private func runStealthCheckOnStart() {
+        guard let panel else { return }
+        let check = StealthCheckController()
+        stealthCheck = check
+        Task { await check.run(panel: panel) }
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
@@ -71,9 +89,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             windowState?.moveBy(dx: 40, dy: 0)
         case .quit:
             NSApp.terminate(nil)
-        case .live, .recordNow, .screenshot, .clear:
-            // Эти действия появятся на шагах 10+/18/19/22 — пока только фиксируем в логе.
+        case .screenshot:
+            captureScreenshot()
+        case .live, .recordNow, .clear:
+            // Эти действия появятся на шагах 18/19/22 — пока только фиксируем в логе.
             break
+        }
+    }
+
+    /// ⌃⌥⌘S: снять экран и записать результат в лог (отправка на vision — шаг 17).
+    private func captureScreenshot() {
+        Task {
+            do {
+                let shot = try await screenshotService.captureForQuestion()
+                AppLog.shared.write(
+                    "screenshot: \(shot.pixelWidth)×\(shot.pixelHeight) \(shot.sourceDescription), \(shot.jpegData.count) bytes"
+                )
+            } catch {
+                AppLog.shared.write("screenshot failed: \(error)")
+            }
         }
     }
 

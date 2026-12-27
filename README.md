@@ -12,6 +12,8 @@
 - macOS 14.2+ и Command Line Tools (`xcode-select --install`)
 - Тулчейн Swift 6.0.3: `./scripts/install-swift.sh` (качает официальный pkg с swift.org в `~/Library/Developer/Toolchains`, без Xcode и sudo).
   Он нужен для `swift test` (Swift Testing) и `swift-format` — в Command Line Tools их нет.
+- При первом запуске ChikiBam попросит разрешение Screen Recording и предложит перезапуститься
+  (включить: System Settings → Privacy & Security → Screen Recording → ChikiBam).
 
 ## Команды
 
@@ -59,11 +61,15 @@ Sources/ChikiBam/              AppKit-приложение: main.swift, AppDeleg
                                OverlayPanel.swift (неактивирующая панель-оверлей), DragAreaView.swift,
                                OverlayWindowState.swift (восстановление/сохранение фрейма окна),
                                StealthController.swift (click-through и прозрачность),
-                               HotkeyCenter.swift (глобальные хоткеи на Carbon)
+                               HotkeyCenter.swift (глобальные хоткеи на Carbon),
+                               ScreenPermission.swift, ScreenPermissionController.swift, OnboardingWindow.swift,
+                               ScreenshotService.swift, StealthCheckController.swift, PreviewWindow.swift
 Sources/ChikiBamCore/          Чистые модули без UI: AppInfo, AppNotifications, InstanceLock, OverlayGeometry,
-                               WindowState, WindowStateStore, StealthSettings, HotkeySpec, AppLog
+                               WindowState, WindowStateStore, StealthSettings, HotkeySpec, AppLog,
+                               ScreenPermissionState, ScreenshotRules
 Tests/ChikiBamCoreTests/       Тесты Swift Testing (AppInfo, Info.plist, InstanceLock, OverlayGeometry,
-                               WindowState, StealthSettings, HotkeySpec, AppLog)
+                               WindowState, StealthSettings, HotkeySpec, AppLog, ScreenPermissionLogic,
+                               ScreenshotRules)
 Resources/Info.plist           Info.plist бандла: LSUIElement, LSMinimumSystemVersion 14.2,
                                NSScreenCaptureUsageDescription, NSAudioCaptureUsageDescription
 Resources/AppIcon.icns         Иконка бандла (генерируется scripts/make-icon.py)
