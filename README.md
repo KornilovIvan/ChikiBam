@@ -25,6 +25,13 @@ swift build --product ChikiBam             # собрать бинарник
 open build/ChikiBam.app                    # запустить
 swift test                                 # тесты (Swift Testing)
 python3 scripts/make-icon.py               # перегенерировать иконку (нужен Pillow)
+
+# Служебный режим: прототип захвата системного звука (шаг 11)
+./build/ChikiBam.app/Contents/MacOS/ChikiBam --tap-test 30 --out /tmp/tap.wav
+# Реплей WAV (16 kHz mono) через VAD (шаг 12)
+./build/ChikiBam.app/Contents/MacOS/ChikiBam --vad-test /tmp/sample.wav
+# Live-пайплайн (audio capture → VAD) на N секунд (шаг 13)
+./build/ChikiBam.app/Contents/MacOS/ChikiBam --live-test 20
 ```
 
 `swift`/`swift test`/`swift build` нужно запускать тулчейном из `~/Library/Developer/Toolchains` — добавь его в PATH:
@@ -63,13 +70,18 @@ Sources/ChikiBam/              AppKit-приложение: main.swift, AppDeleg
                                StealthController.swift (click-through и прозрачность),
                                HotkeyCenter.swift (глобальные хоткеи на Carbon),
                                ScreenPermission.swift, ScreenPermissionController.swift, OnboardingWindow.swift,
-                               ScreenshotService.swift, StealthCheckController.swift, PreviewWindow.swift
+                               ScreenshotService.swift, StealthCheckController.swift, PreviewWindow.swift,
+                               TapTestCommand.swift, VadTestCommand.swift, LiveTestCommand.swift,
+                               Audio/TapAudioCapture.swift, Audio/TapAudioSource.swift,
+                               Audio/SCStreamAudioSource.swift, Audio/AudioCaptureController.swift
 Sources/ChikiBamCore/          Чистые модули без UI: AppInfo, AppNotifications, InstanceLock, OverlayGeometry,
                                WindowState, WindowStateStore, StealthSettings, HotkeySpec, AppLog,
-                               ScreenPermissionState, ScreenshotRules
+                               ScreenPermissionState, ScreenshotRules, Wav, AudioMath, AudioRingBuffer,
+                               AudioResampler, AudioSource, FileAudioSource, VadSegmenter, AudioCapturePolicy
 Tests/ChikiBamCoreTests/       Тесты Swift Testing (AppInfo, Info.plist, InstanceLock, OverlayGeometry,
                                WindowState, StealthSettings, HotkeySpec, AppLog, ScreenPermissionLogic,
-                               ScreenshotRules)
+                               ScreenshotRules, Wav, AudioMath, AudioRingBuffer, AudioResampler,
+                               VadSegmenter, FileAudioSource, AudioCapturePolicy)
 Resources/Info.plist           Info.plist бандла: LSUIElement, LSMinimumSystemVersion 14.2,
                                NSScreenCaptureUsageDescription, NSAudioCaptureUsageDescription
 Resources/AppIcon.icns         Иконка бандла (генерируется scripts/make-icon.py)
