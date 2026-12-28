@@ -19,7 +19,7 @@ public enum HotkeyAction: String, CaseIterable, Sendable {
     case quit
 }
 
-/// Модификаторы в терминах Carbon (`RegisterEventHotKey`) + форматирование в «⌃⌥⌘».
+/// Модификаторы в терминах Carbon (`RegisterEventHotKey`) + форматирование в «⌃⌥⇧⌘».
 public struct HotkeyModifiers: OptionSet, Hashable, Sendable {
     public let rawValue: UInt32
 
@@ -43,7 +43,7 @@ public struct HotkeySpec: Hashable, Sendable {
         self.modifiers = modifiers
     }
 
-    /// Парсер человекочитаемой строки: «⌃⌥⌘L», «⌃⌥⌘Space», «⌃⌥⌘[», «⌃⌥⌘↑».
+    /// Парсер человекочитаемой строки: «⌃⌥L», «⌃⌥Space», «⌃⌥[», «⌃⌥↑».
     public init?(displayString: String) {
         var modifiers: HotkeyModifiers = []
         var rest = displayString
@@ -103,9 +103,9 @@ public struct HotkeySpec: Hashable, Sendable {
     }()
 }
 
-/// Биндинги по умолчанию (новые «безопасные» комбинации ⌃⌥⌘…).
+/// Биндинги по умолчанию — два модификатора ⌃⌥ и клавиша.
 public enum HotkeyDefaults {
-    public static let baseModifiers: HotkeyModifiers = [.control, .option, .command]
+    public static let baseModifiers: HotkeyModifiers = [.control, .option]
 
     private static func spec(_ keyCode: Int) -> HotkeySpec {
         HotkeySpec(keyCode: UInt32(keyCode), modifiers: baseModifiers)
@@ -129,7 +129,7 @@ public enum HotkeyDefaults {
     ]
 }
 
-/// Наложение переопределений из настроек (`"action": "⌃⌥⌘L"`) на дефолты.
+/// Наложение переопределений из настроек (`"action": "⌃⌥L"`) на дефолты.
 public enum HotkeyConfig {
     /// - Returns: итоговые биндинги и список проблем (неизвестное действие, неразбираемая строка, дубль).
     public static func resolve(

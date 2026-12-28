@@ -28,6 +28,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
     public var theme: String
     /// Размер текста ответа в px, 10…26.
     public var fontSize: Int
+    /// Переопределения горячих клавиш: `"live": "⌃⌥L"` (пусто — дефолты `HotkeyDefaults`).
+    public var hotkeys: [String: String]
     /// Переопределение бюджета ответа (максимум токенов), если задано.
     public var maxTokens: Int?
     /// Разовая миграция `chatModel` (qwen → gpt-oss) уже выполнена.
@@ -51,7 +53,8 @@ public struct AppSettings: Codable, Equatable, Sendable {
         chatUpgraded: Bool = false,
         importedFromEasySobes: Bool = false,
         theme: String = AppSettings.defaultTheme,
-        fontSize: Int = AppSettings.defaultFontSize
+        fontSize: Int = AppSettings.defaultFontSize,
+        hotkeys: [String: String] = [:]
     ) {
         self.speechBaseUrl = speechBaseUrl
         self.speechApiKey = speechApiKey
@@ -69,6 +72,7 @@ public struct AppSettings: Codable, Equatable, Sendable {
         self.importedFromEasySobes = importedFromEasySobes
         self.theme = theme
         self.fontSize = fontSize
+        self.hotkeys = hotkeys
     }
 
     /// Тема как значение перечисления.

@@ -603,7 +603,7 @@ final class SettingsView: NSView, NSTextFieldDelegate {
     var onThemeChange: ((String) -> Void)?
     var onFontSizeChange: ((Int) -> Void)?
 
-    let scrollView = NSScrollView()
+    let scrollView = SmoothScrollView()
     private let contentView = SettingsContentView()
     private let topBorder = NSView()
     private var headingFields: [NSTextField] = []

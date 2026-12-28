@@ -9,7 +9,7 @@ final class QuestionsSheetView: NSView {
     let copyButton = PanelButton(title: "Copy", style: .small)
     let closeButton = PanelButton(title: "×", style: .small)
     let emptyLabel = NSTextField(labelWithString: QuestionsSheet.emptyMessage)
-    let scrollView = NSScrollView()
+    let scrollView = SmoothScrollView()
     let listView: NSTextView
 
     /// Закрыть (× / Esc / клик по затемнению).

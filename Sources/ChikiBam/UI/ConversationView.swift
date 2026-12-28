@@ -10,7 +10,7 @@ import ChikiBamCore
 /// отмотал вверх).
 @MainActor
 final class ConversationView: NSView, NSTextViewDelegate {
-    let scrollView = NSScrollView()
+    let scrollView = SmoothScrollView()
     let textView: NSTextView
 
     /// Чипы «Answer» / «Copy» и переходы по ссылкам.
@@ -23,7 +23,10 @@ final class ConversationView: NSView, NSTextViewDelegate {
     private var blocks: [ConversationBlock] = []
     private var ranges: [NSRange] = []
     private var policy = AutoscrollPolicy()
-    private var measuredHeight: CGFloat = 0
+    /// Кэш полной высоты ленты (ширина, высота): `ensureLayout(for:)` по всему
+    /// документу — дорого, а высота нужна на каждом пине и на каждом событии
+    /// прокрутки. Сбрасывается при правке текста, смене темы и смене ширины.
+    private var contentHeightCache: (width: CGFloat, height: CGFloat)?
     private var boundsObserver: NSObjectProtocol?
 
     override init(frame frameRect: NSRect) {
@@ -47,7 +50,6 @@ final class ConversationView: NSView, NSTextViewDelegate {
         let full = start == 0
         apply(next, from: start)
         if full { policy.reset() }
-        refreshLayoutMetrics()
         if full {
             pinToBottom()
             // После полной перерисовки и прокрутки снова «прилипаем».
@@ -68,7 +70,6 @@ final class ConversationView: NSView, NSTextViewDelegate {
     /// Снова прилипнуть к низу (после того как пользователь отматывал вверх).
     func stickToBottom() {
         policy.reset()
-        refreshLayoutMetrics()
         pinToBottom()
     }
 
@@ -84,7 +85,7 @@ final class ConversationView: NSView, NSTextViewDelegate {
         blocks = []
         ranges = []
         textView.textStorage?.setAttributedString(NSAttributedString())
-        measuredHeight = 0
+        contentHeightCache = nil
         policy.reset()
     }
 
@@ -196,11 +197,17 @@ final class ConversationView: NSView, NSTextViewDelegate {
 
         blocks = next
         ranges = Array(ranges.prefix(start)) + newRanges
+        contentHeightCache = nil
     }
 
     // MARK: - Автопистон
 
+    /// Полная высота содержимого ленты. Дорогой `ensureLayout(for: document)`
+    /// выполняется только когда текст или ширина изменились.
     private func contentHeight() -> CGFloat {
+        if let cache = contentHeightCache, cache.width == bounds.width {
+            return cache.height
+        }
         let height: CGFloat
         if let layout = textView.textLayoutManager, let document = layout.textContentManager?.documentRange {
             layout.ensureLayout(for: document)
@@ -208,12 +215,8 @@ final class ConversationView: NSView, NSTextViewDelegate {
         } else {
             height = textView.frame.height
         }
-        measuredHeight = height
+        contentHeightCache = (bounds.width, height)
         return height
-    }
-
-    private func refreshLayoutMetrics() {
-        _ = contentHeight()
     }
 
     private func pinToBottom() {
@@ -242,9 +245,8 @@ final class ConversationView: NSView, NSTextViewDelegate {
     private func handleScroll() {
         let viewport = scrollView.contentView.bounds.height
         guard viewport > 0 else { return }
-        let content = measuredHeight > 0 ? measuredHeight : textView.frame.height
         policy.userScrolled(
-            contentHeight: Double(content),
+            contentHeight: Double(contentHeight()),
             viewportHeight: Double(viewport),
             offsetY: Double(scrollView.contentView.bounds.origin.y)
         )
@@ -285,7 +287,6 @@ final class ConversationView: NSView, NSTextViewDelegate {
                 self?.handleScroll()
             }
         }
-        refreshLayoutMetrics()
         if policy.isStuck { pinToBottom() }
     }
 

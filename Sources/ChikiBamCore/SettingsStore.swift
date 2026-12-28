@@ -48,7 +48,8 @@ public enum SettingsMigration {
             chatUpgraded: bool(raw["chatUpgraded"]) ?? false,
             importedFromEasySobes: bool(raw["importedFromEasySobes"]) ?? false,
             theme: AppearanceTheme(rawOrDark: string("theme", default: AppSettings.defaultTheme)).rawValue,
-            fontSize: fontSize(raw["fontSize"])
+            fontSize: fontSize(raw["fontSize"]),
+            hotkeys: hotkeys(raw["hotkeys"])
         )
 
         // Пустые каналы заполняются общим base URL и ключом (легаси `baseUrl`/`apiKey`).
@@ -121,6 +122,12 @@ public enum SettingsMigration {
         result.contextLimit = Endpoints.contextLimit(settings.contextLimit)
         result.theme = AppearanceTheme(rawOrDark: settings.theme).rawValue
         result.fontSize = SettingsForm.clampFont(settings.fontSize)
+        result.hotkeys = settings.hotkeys.reduce(into: [String: String]()) { result, item in
+            let key = item.key.trimmed
+            let value = item.value.trimmed
+            guard !key.isEmpty, !value.isEmpty else { return }
+            result[key] = value
+        }
         return result
     }
 
@@ -129,6 +136,20 @@ public enum SettingsMigration {
     /// Размер шрифта из файла: число или строка, кламп 10…26, мусор → 16.
     static func fontSize(_ any: Any?) -> Int {
         SettingsForm.clampFont(number(any))
+    }
+
+    /// Переопределения хоткеев: `{"live": "⌘⇧L"}`; не строки игнорируются.
+    static func hotkeys(_ any: Any?) -> [String: String] {
+        guard let dictionary = any as? [String: Any] else { return [:] }
+        var result: [String: String] = [:]
+        for (action, raw) in dictionary {
+            guard let spec = raw as? String else { continue }
+            let key = action.trimmed
+            let value = spec.trimmed
+            guard !key.isEmpty, !value.isEmpty else { continue }
+            result[key] = value
+        }
+        return result
     }
 
     static func number(_ any: Any?) -> Int? {
@@ -177,6 +198,8 @@ public final class SettingsStore: @unchecked Sendable {
         var contextLimit: Int
         var theme: String
         var fontSize: Int
+        /// Пишется только если есть переопределения (иначе ключа в файле нет).
+        var hotkeys: [String: String]?
         var maxTokens: Int?
         var chatUpgraded: Bool
         var importedFromEasySobes: Bool
@@ -193,6 +216,7 @@ public final class SettingsStore: @unchecked Sendable {
             contextLimit = settings.contextLimit
             theme = settings.theme
             fontSize = settings.fontSize
+            hotkeys = settings.hotkeys.isEmpty ? nil : settings.hotkeys
             maxTokens = settings.maxTokens
             chatUpgraded = settings.chatUpgraded
             importedFromEasySobes = settings.importedFromEasySobes

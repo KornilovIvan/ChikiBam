@@ -14,6 +14,10 @@
   Он нужен для `swift test` (Swift Testing) и `swift-format` — в Command Line Tools их нет.
 - При первом запуске ChikiBam попросит разрешение Screen Recording и предложит перезапуститься
   (включить: System Settings → Privacy & Security → Screen Recording → ChikiBam).
+  Разрешение выдаётся один раз и переживает пересборки: бандл подписан локальным сертификатом
+  «ChikiBam Dev» (`scripts/make-signing-cert.sh`, создаётся автоматически при первой сборке),
+  поэтому designated requirement стабилен (`identifier + certificate root`, а не cdhash).
+  С ad-hoc подписью (`./scripts/build.sh --adhoc`) macOS сбрасывает разрешение после каждой сборки.
 
 ## Команды
 
@@ -22,6 +26,7 @@
 swift build --product ChikiBam             # собрать бинарник
 ./scripts/build.sh                         # собрать build/ChikiBam.app (debug, текущая архитектура)
 ./scripts/build.sh --release --universal   # universal arm64+x86_64
+./scripts/make-signing-cert.sh             # один раз: локальный сертификат подписи «ChikiBam Dev» (сам вызовется из build.sh)
 open build/ChikiBam.app                    # запустить
 swift test                                 # тесты (Swift Testing)
 python3 scripts/make-icon.py               # перегенерировать иконку (нужен Pillow)
@@ -66,23 +71,39 @@ export PATH="$HOME/Library/Developer/Toolchains/swift-6.0.3-RELEASE.xctoolchain/
 
 `scripts/build.sh` находит тулчейн сам (или берёт путь из переменной `SWIFT`).
 
-## Горячие клавиши (глобальные, ⌃⌥⌘…)
+## Горячие клавиши (глобальные, ⌃⌥…)
 
 | Комбинация | Действие |
 |---|---|
-| `⌃⌥⌘Space` | показать/скрыть оверлей |
-| `⌃⌥⌘L` | Live вкл/выкл |
-| `⌃⌥⌘R` | в Live — дорезать реплику; вне Live — ручная запись/стоп |
-| `⌃⌥⌘S` | вопрос по скриншоту |
-| `⌃⌥⌘I` | фокус ввода (показать оверлей и поставить курсор в поле) |
-| `⌃⌥⌘K` | очистить активный чат и транскрипт |
-| `⌃⌥⌘T` | click-through |
-| `⌃⌥⌘[` / `⌃⌥⌘]` | прозрачность −/+ 0.1 |
-| `⌃⌥⌘↑ ↓ ← →` | сдвиг окна на 40 px |
-| `⌃⌥⌘Q` | выход |
+| `⌃⌥Space` | показать/скрыть оверлей |
+| `⌃⌥L` | Live вкл/выкл |
+| `⌃⌥R` | в Live — дорезать реплику; вне Live — ручная запись/стоп |
+| `⌃⌥S` | вопрос по скриншоту |
+| `⌃⌥I` | фокус ввода (показать оверлей и поставить курсор в поле) |
+| `⌃⌥K` | очистить активный чат и транскрипт |
+| `⌃⌥T` | click-through |
+| `⌃⌥[` / `⌃⌥]` | прозрачность −/+ 0.1 |
+| `⌃⌥↑ ↓ ← →` | сдвиг окна на 40 px |
+| `⌃⌥Q` | выход |
+
+Переопределить комбинации можно в `settings.json` (ключ `hotkeys`, строки вроде «⌃⌥L» или «⌘⇧L»):
+
+```json
+{ "hotkeys": { "live": "⌘⇧L", "recordNow": "⌘⇧R" } }
+```
+
+Названия действий — как у `HotkeyAction`: `toggleOverlay`, `live`, `recordNow`, `screenshot`, `focusInput`, `clear`, `clickThrough`, `opacityDown`, `opacityUp`, `moveUp`, `moveDown`, `moveLeft`, `moveRight`, `quit`. Неизвестные/занятые комбинации логгируются в `chikibam.log` (`hotkeys: …`), остальные действия остаются на дефолтах.
 
 Все действия пишутся в `~/Library/Application Support/ChikiBam/chikibam.log`; если комбинацию
 не удалось зарегистрировать — там будет строка `SHORTCUT NOT AVAILABLE`.
+
+> Замечание для разработки: в `main.swift` нельзя использовать top-level `await`.
+> Тогда main становится async-main, и после `NSApplication.run()` главная очередь
+> перестаёт разгружаться: молча перестают работать `Task { @MainActor … }` и
+> `DispatchQueue.main.async` (глобальные хоткеи доходят до Carbon-обработчика,
+> но действие не выполняется; так же молча ломаются стрим ответов и таймеры
+> уведомлений). Асинхронные `--…-test` режимы запускаются через `runAsyncCLI(_:)`,
+> который крутит главный run loop до завершения команды.
 
 ## Структура
 
@@ -146,7 +167,7 @@ Resources/Info.plist           Info.plist бандла: LSUIElement, LSMinimumSy
                                NSScreenCaptureUsageDescription, NSAudioCaptureUsageDescription
 Resources/AppIcon.icns         Иконка бандла (генерируется scripts/make-icon.py)
 Resources/icon/icon-1024.png   Исходник иконки 1024×1024
-scripts/build.sh               Сборка .app: бандл + Info.plist + иконка + ad-hoc codesign (hardened runtime)
+scripts/build.sh               Сборка .app: бандл + Info.plist + иконка + codesign (hardened runtime; по умолчанию локальный сертификат «ChikiBam Dev», иначе ad-hoc)
 scripts/install-swift.sh       Установка тулчейна Swift 6.0.3
 scripts/make-icon.py           Генерация AppIcon.icns (Pillow + iconutil)
 ```

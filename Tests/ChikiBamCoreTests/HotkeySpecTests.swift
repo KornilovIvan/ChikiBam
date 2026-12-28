@@ -12,20 +12,23 @@ struct HotkeySpecTests {
 
     @Test func defaultsDisplayStrings() {
         let defaults = HotkeyDefaults.bindings
-        #expect(defaults[.toggleOverlay]?.displayString == "⌃⌥⌘Space")
-        #expect(defaults[.live]?.displayString == "⌃⌥⌘L")
-        #expect(defaults[.recordNow]?.displayString == "⌃⌥⌘R")
-        #expect(defaults[.screenshot]?.displayString == "⌃⌥⌘S")
-        #expect(defaults[.focusInput]?.displayString == "⌃⌥⌘I")
-        #expect(defaults[.clear]?.displayString == "⌃⌥⌘K")
-        #expect(defaults[.clickThrough]?.displayString == "⌃⌥⌘T")
-        #expect(defaults[.opacityDown]?.displayString == "⌃⌥⌘[")
-        #expect(defaults[.opacityUp]?.displayString == "⌃⌥⌘]")
-        #expect(defaults[.moveUp]?.displayString == "⌃⌥⌘↑")
-        #expect(defaults[.moveDown]?.displayString == "⌃⌥⌘↓")
-        #expect(defaults[.moveLeft]?.displayString == "⌃⌥⌘←")
-        #expect(defaults[.moveRight]?.displayString == "⌃⌥⌘→")
-        #expect(defaults[.quit]?.displayString == "⌃⌥⌘Q")
+        #expect(defaults[.toggleOverlay]?.displayString == "⌃⌥Space")
+        #expect(defaults[.live]?.displayString == "⌃⌥L")
+        #expect(defaults[.recordNow]?.displayString == "⌃⌥R")
+        #expect(defaults[.screenshot]?.displayString == "⌃⌥S")
+        #expect(defaults[.focusInput]?.displayString == "⌃⌥I")
+        #expect(defaults[.clear]?.displayString == "⌃⌥K")
+        #expect(defaults[.clickThrough]?.displayString == "⌃⌥T")
+        #expect(defaults[.opacityDown]?.displayString == "⌃⌥[")
+        #expect(defaults[.opacityUp]?.displayString == "⌃⌥]")
+        #expect(defaults[.moveUp]?.displayString == "⌃⌥↑")
+        #expect(defaults[.moveDown]?.displayString == "⌃⌥↓")
+        #expect(defaults[.moveLeft]?.displayString == "⌃⌥←")
+        #expect(defaults[.moveRight]?.displayString == "⌃⌥→")
+        #expect(defaults[.quit]?.displayString == "⌃⌥Q")
+        // Два модификатора, а не три.
+        #expect(HotkeyDefaults.baseModifiers == [.control, .option])
+        #expect(!HotkeyDefaults.baseModifiers.contains(.command))
     }
 
     @Test func defaultsHaveNoDuplicates() {
@@ -71,14 +74,14 @@ struct HotkeyConfigTests {
     @Test func invalidCombinationIsReported() {
         let result = HotkeyConfig.resolve(overrides: ["live": "not a key"])
         #expect(result.issues.count == 1)
-        #expect(result.bindings[.live]?.displayString == "⌃⌥⌘L")
+        #expect(result.bindings[.live]?.displayString == "⌃⌥L")
     }
 
     @Test func duplicateOverrideIsRejectedAndDefaultKept() {
         // live переопределён на комбинацию screenshot → конфликт, остаётся дефолт.
-        let result = HotkeyConfig.resolve(overrides: ["live": "⌃⌥⌘S"])
+        let result = HotkeyConfig.resolve(overrides: ["live": "⌃⌥S"])
         #expect(result.issues.contains { $0.contains("дубль") })
-        #expect(result.bindings[.live]?.displayString == "⌃⌥⌘L")
-        #expect(result.bindings[.screenshot]?.displayString == "⌃⌥⌘S")
+        #expect(result.bindings[.live]?.displayString == "⌃⌥L")
+        #expect(result.bindings[.screenshot]?.displayString == "⌃⌥S")
     }
 }

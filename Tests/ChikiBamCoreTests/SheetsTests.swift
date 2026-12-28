@@ -126,13 +126,13 @@ struct HintTests {
         #expect(Hint.title == "Ready when you are")
         #expect(rows.count == 7)
         #expect(rows.map(\.keys) == [
-            ["⌃⌥⌘L"],
-            ["⌃⌥⌘R"],
-            ["⌃⌥⌘S"],
-            ["⌃⌥⌘I"],
-            ["⌃⌥⌘K"],
-            ["⌃⌥⌘T", "⌃⌥⌘[", "⌃⌥⌘]"],
-            ["⌃⌥⌘Space", "⌃⌥⌘Q"],
+            ["⌃⌥L"],
+            ["⌃⌥R"],
+            ["⌃⌥S"],
+            ["⌃⌥I"],
+            ["⌃⌥K"],
+            ["⌃⌥T", "⌃⌥[", "⌃⌥]"],
+            ["⌃⌥Space", "⌃⌥Q"],
         ])
         #expect(rows.map(\.text) == [
             "Live listen to the interviewer, then answer",
@@ -153,6 +153,6 @@ struct HintTests {
         bindings[.quit] = nil
         let rows = Hint.rows(bindings: bindings)
         #expect(rows[0].keys == ["⇧⌘L"])
-        #expect(rows[6].keys == ["⌃⌥⌘Space"])
+        #expect(rows[6].keys == ["⌃⌥Space"])
     }
 }

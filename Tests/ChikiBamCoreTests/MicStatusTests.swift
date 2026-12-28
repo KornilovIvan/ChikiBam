@@ -9,7 +9,7 @@ struct MicStatusTests {
     @Test("Подписи и подсказки по режимам и фазам (как micTexts эталона)")
     func labelsAndSubs() {
         #expect(MicStatus.label(for: MicState()) == "Not listening")
-        #expect(MicStatus.sub(for: MicState()) == "⌃⌥⌘L live listen · ⌃⌥⌘R record")
+        #expect(MicStatus.sub(for: MicState()) == "⌃⌥L live listen · ⌃⌥R record")
 
         #expect(MicStatus.label(for: MicState(mode: .starting)) == "Starting…")
         #expect(MicStatus.sub(for: MicState(mode: .starting)) == "Opening system audio")
@@ -18,19 +18,19 @@ struct MicStatusTests {
         #expect(MicStatus.label(for: MicState(mode: .recording, phase: .speech)) == "Recording · hearing sound")
         #expect(
             MicStatus.sub(for: MicState(mode: .recording, phase: .speech))
-                == "Interviewer · press ⌃⌥⌘R to stop and answer"
+                == "Interviewer · press ⌃⌥R to stop and answer"
         )
 
         #expect(MicStatus.label(for: MicState(mode: .live)) == "Listening")
         #expect(MicStatus.label(for: MicState(mode: .live, phase: .speech)) == "Listening · hearing speech")
         #expect(MicStatus.label(for: MicState(mode: .live, phase: .transcribing)) == "Listening · transcribing…")
-        #expect(MicStatus.sub(for: MicState(mode: .live)) == "Interviewer · ⌃⌥⌘L to stop")
+        #expect(MicStatus.sub(for: MicState(mode: .live)) == "Interviewer · ⌃⌥L to stop")
 
         #expect(MicStatus.label(for: MicState(mode: .off, phase: .transcribing)) == "Transcribing…")
         #expect(MicStatus.sub(for: MicState(mode: .off, phase: .transcribing)) == "Turning speech into text")
 
-        #expect(MicStatus.liveKey == "⌃⌥⌘L")
-        #expect(MicStatus.recordKey == "⌃⌥⌘R")
+        #expect(MicStatus.liveKey == "⌃⌥L")
+        #expect(MicStatus.recordKey == "⌃⌥R")
     }
 
     // MARK: - Сигнальные цвета

@@ -41,7 +41,18 @@ public final class FileAPIKeyStore: APIKeyStore, @unchecked Sendable {
     }
 }
 
-/// Признак ad-hoc подписи текущего исполняемого файла.
+/// Признаки подписи текущего исполняемого файла.
+///
+/// * `isAdHoc` — чистый `CS_ADHOC` (`codesign -s -`).
+/// * `isDevSigned` — «дев-подпись»: ad-hoc **или** локальный самоподписанный
+///   сертификат без Apple Team ID. Для таких сборок ключи живут в `keys.json`
+///   (0600): Keychain-item привязан к подписи и на такой сборке вызывает
+///   модальный SecurityAgent.
+///
+/// Локальный сертификат «ChikiBam Dev» (scripts/make-signing-cert.sh) даёт
+/// СТАБИЛЬНЫЙ designated requirement (по сертификату, а не по cdhash), поэтому
+/// macOS не сбрасывает разрешения TCC (Screen Recording, микрофон) после
+/// пересборок.
 public enum AppSignature {
     /// `CS_ADHOC` из `csFlags` (см. `<Security/SecCode.h>`).
     private static let adHocFlag: UInt32 = 0x2
@@ -56,6 +67,25 @@ public enum AppSignature {
     public static func isAdHoc(binaryAt url: URL) -> Bool {
         guard let info = signingInformation(forSelf: false, url: url) else { return false }
         return hasAdHocFlag(info)
+    }
+
+    /// Дев-подпись (ad-hoc или без Apple Team ID) — ключи в файле, не в Keychain.
+    public static var isDevSigned: Bool {
+        guard let info = signingInformation(forSelf: true) else { return false }
+        return isDevSignature(info)
+    }
+
+    /// То же для произвольного исполняемого файла (тесты, диагностика).
+    public static func isDevSigned(binaryAt url: URL) -> Bool {
+        guard let info = signingInformation(forSelf: false, url: url) else { return false }
+        return isDevSignature(info)
+    }
+
+    private static func isDevSignature(_ info: [String: Any]) -> Bool {
+        if hasAdHocFlag(info) { return true }
+        // Без Team ID: самоподпись (или системный бинарь Apple — для нас не важно).
+        let team = (info[kSecCodeInfoTeamIdentifier as String] as? String)?.trimmed ?? ""
+        return team.isEmpty
     }
 
     private static func hasAdHocFlag(_ info: [String: Any]) -> Bool {
@@ -86,11 +116,11 @@ public enum AppSignature {
     }
 }
 
-/// Выбор хранилища ключей: dev (ad-hoc) → файл 0600, релиз → Keychain.
+/// Выбор хранилища ключей: dev (ad-hoc/самоподпись) → файл 0600, релиз → Keychain.
 public enum APIKeyStoreFactory {
     public static func make(
         dataDirectory: URL = AppInfo.dataDirectory,
-        adHoc: Bool = AppSignature.isAdHoc
+        adHoc: Bool = AppSignature.isDevSigned
     ) -> APIKeyStore {
         if adHoc {
             return FileAPIKeyStore(fileURL: dataDirectory.appendingPathComponent(AppInfo.keysFileName))

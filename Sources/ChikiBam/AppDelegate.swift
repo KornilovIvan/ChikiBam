@@ -39,13 +39,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         installEditMenu()
         observeShowRequests()
         observeSystemChanges()
-        registerHotkeys()
 
         // Однократный перенос настроек/ключей/чатов из EasySobes (шаг 16).
         importFromEasySobesIfNeeded()
 
         // Связка AppController + ChatsController + Live (шаг 21).
         startAppController()
+
+        // Глобальные хоткеи: дефолты ⌃⌥… + переопределения из settings.json (hotkeys).
+        registerHotkeys()
 
         // Отладочный запуск оверлея без онбординга разрешения: `ChikiBam --show-panel`.
         if CommandLine.arguments.contains("--show-panel") {
@@ -66,7 +68,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func importFromEasySobesIfNeeded() {
         let keyStore = APIKeyStoreFactory.make()
         let summary = EasySobesImporter.importIfNeeded(keyStore: keyStore)
-        let storage = AppSignature.isAdHoc ? "file" : "keychain"
+        let storage = AppSignature.isDevSigned ? "file" : "keychain"
         AppLog.shared.write(
             "settings import: \(summary.reason) (chats=\(summary.chats), keys=\(summary.keys), store=\(storage))"
         )
@@ -111,12 +113,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     // MARK: - Горячие клавиши
 
+    /// Итоговые биндинги (дефолты + переопределения из `settings.json`).
+    private var hotkeyBindings: [HotkeyAction: HotkeySpec] = HotkeyDefaults.bindings
+
     private func registerHotkeys() {
         let center = HotkeyCenter { [weak self] action in
             self?.handleHotkey(action)
         }
-        center.register(HotkeyDefaults.bindings)
+        let resolved = HotkeyConfig.resolve(overrides: appController?.settings.hotkeys ?? [:])
+        hotkeyBindings = resolved.bindings
+        for issue in resolved.issues {
+            AppLog.shared.write("hotkeys: \(issue)")
+        }
+        let failed = center.register(resolved.bindings)
         hotkeys = center
+        AppLog.shared.write(
+            "hotkeys: \(resolved.bindings.count - failed.count) registered"
+                + (failed.isEmpty ? "" : ", failed: \(failed.map(\.rawValue).sorted())")
+        )
+        applyHotkeysToHint()
+    }
+
+    /// Подсказка на пустом экране показывает актуальные комбинации.
+    private func applyHotkeysToHint() {
+        rootView?.conversation.hintView.setRows(Hint.rows(bindings: hotkeyBindings))
     }
 
     private func handleHotkey(_ action: HotkeyAction) {
@@ -156,7 +176,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func toggleOverlay() {
-        guard let panel else { return }
+        guard let panel else {
+            // Панель ещё не создана (сидим в онбординге разрешения) — показываем.
+            showPanel()
+            return
+        }
         if panel.isVisible {
             panel.hide()
         } else {
@@ -205,6 +229,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             root.setSidebarVisible(appController?.chats.isSidebarOpen ?? true)
             refreshSidebar()
+            applyHotkeysToHint()
             created = true
         }
         panel?.show()

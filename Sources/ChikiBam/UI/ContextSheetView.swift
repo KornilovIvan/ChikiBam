@@ -23,9 +23,9 @@ final class ContextSheetView: NSView, NSTextViewDelegate {
     let card = FlippedView()
     private let switchBox = FlippedView()
     private let editorBox = NSView()
-    let editorScroll = NSScrollView()
+    let editorScroll = SmoothScrollView()
     let editor = NSTextView()
-    let previewScroll = NSScrollView()
+    let previewScroll = SmoothScrollView()
     let preview: NSTextView
 
     private(set) var pane: ContextPane = .write

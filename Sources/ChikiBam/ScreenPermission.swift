@@ -38,6 +38,27 @@ enum ScreenPermission {
         }
     }
 
+    /// Сбросить запись TCC о разрешении на запись экрана для этого бандла.
+    ///
+    /// Нужно, если в System Settings галочка стоит, а система отказывает:
+    /// в базе TCC осталась старая запись с другим code requirement (например,
+    /// от ad-hoc сборки), и macOS пишет в лог `Failed to match existing code
+    /// requirement`. После сброса разрешение выдаётся заново — уже под текущую
+    /// подпись (с сертификатом «ChikiBam Dev» она стабильна).
+    @discardableResult
+    static func resetPermission() -> Bool {
+        let task = Process()
+        task.executableURL = URL(fileURLWithPath: "/usr/bin/tccutil")
+        task.arguments = ["reset", "ScreenCapture", Bundle.main.bundleIdentifier ?? "com.chikibam.app"]
+        do {
+            try task.run()
+            task.waitUntilExit()
+            return task.terminationStatus == 0
+        } catch {
+            return false
+        }
+    }
+
     /// Запустить новый экземпляр приложения после выхода текущего
     /// (вызывающий должен сразу выполнить `NSApp.terminate`).
     static func relaunch() {

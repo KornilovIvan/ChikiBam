@@ -6,6 +6,7 @@ import AppKit
 final class OnboardingWindow: NSPanel {
     var onOpenSettings: (() -> Void)?
     var onCheckAgain: (() -> Void)?
+    var onResetPermission: (() -> Void)?
     var onRelaunch: (() -> Void)?
     var onQuit: (() -> Void)?
 
@@ -33,7 +34,7 @@ final class OnboardingWindow: NSPanel {
         heading.font = .boldSystemFont(ofSize: 15)
 
         let body = NSTextField(wrappingLabelWithString: """
-            Screen capture is used when you press ⌃⌥⌘S to read what is on your screen. \
+            Screen capture is used when you press ⌃⌥S to read what is on your screen. \
             Open System Settings → Privacy & Security → Screen Recording and turn on ChikiBam. \
             macOS applies the change only after ChikiBam is restarted.
             """)
@@ -52,14 +53,25 @@ final class OnboardingWindow: NSPanel {
         let checkButton = NSButton(title: "Check Again", target: self, action: #selector(checkAgainClicked))
         checkButton.bezelStyle = .rounded
 
+        let resetButton = NSButton(title: "Reset Permission", target: self, action: #selector(resetClicked))
+        resetButton.bezelStyle = .rounded
+        resetButton.toolTip = "Removes the stale macOS permission record if the switch is on but ChikiBam still asks for access"
+
         let relaunchButton = NSButton(title: "Quit & Reopen", target: self, action: #selector(relaunchClicked))
         relaunchButton.bezelStyle = .rounded
 
         let quitButton = NSButton(title: "Quit", target: self, action: #selector(quitClicked))
         quitButton.bezelStyle = .rounded
 
-        let buttons = NSStackView(views: [openButton, checkButton, relaunchButton, quitButton])
-        buttons.orientation = .horizontal
+        let firstRow = NSStackView(views: [openButton, checkButton, resetButton])
+        firstRow.orientation = .horizontal
+        firstRow.spacing = 8
+        let secondRow = NSStackView(views: [relaunchButton, quitButton])
+        secondRow.orientation = .horizontal
+        secondRow.spacing = 8
+        let buttons = NSStackView(views: [firstRow, secondRow])
+        buttons.orientation = .vertical
+        buttons.alignment = .leading
         buttons.spacing = 8
 
         let stack = NSStackView(views: [heading, body, statusLabel, buttons])
@@ -83,6 +95,7 @@ final class OnboardingWindow: NSPanel {
 
     @objc private func openSettingsClicked() { onOpenSettings?() }
     @objc private func checkAgainClicked() { onCheckAgain?() }
+    @objc private func resetClicked() { onResetPermission?() }
     @objc private func relaunchClicked() { onRelaunch?() }
     @objc private func quitClicked() { onQuit?() }
 }

@@ -414,6 +414,9 @@ public final class LiveEngine {
         emit(.held(question: text, waits: waits))
     }
 
+    /// Забрать отложенную реплику. Результат часто не нужен (`clearMemory`/`setMemory`
+    /// просто сбрасывают hold) — поэтому `@discardableResult`.
+    @discardableResult
     private func takeHeldItem() -> Held? {
         let current = held
         held = nil

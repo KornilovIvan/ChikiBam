@@ -33,6 +33,7 @@ final class ScreenPermissionController {
             let w = OnboardingWindow()
             w.onOpenSettings = { [weak self] in self?.handleOpenSettings() }
             w.onCheckAgain = { [weak self] in self?.handleCheckAgain() }
+            w.onResetPermission = { [weak self] in self?.handleResetPermission() }
             w.onRelaunch = { [weak self] in self?.handleRelaunch() }
             w.onQuit = { NSApp.terminate(nil) }
             window = w
@@ -66,11 +67,27 @@ final class ScreenPermissionController {
                 window?.orderOut(nil)
                 onGranted()
             case .needsRestart:
-                window?.setStatus("Permission is granted, but macOS applies it only after a restart. Click Quit & Reopen.")
+                window?.setStatus(
+                    "macOS reports the permission as not active for this build. "
+                        + "If ChikiBam is already switched on in the list, click Reset Permission, "
+                        + "then Open System Settings and turn ChikiBam on again. Otherwise click Quit & Reopen."
+                )
             case .notGranted:
                 window?.setStatus("Screen Recording is still off. Open System Settings and enable ChikiBam.")
             }
         }
+    }
+
+    /// Сброс записи TCC: помогает, когда галочка в System Settings стоит, а система
+    /// отказывает (`Failed to match existing code requirement` в логе tccd — старая
+    /// запись от другой подписи).
+    private func handleResetPermission() {
+        let ok = ScreenPermission.resetPermission()
+        log.write("screen permission: tccutil reset (\(ok ? "ok" : "failed"))")
+        didOpenSettings = false
+        window?.setStatus(ok
+            ? "Old permission record removed. Click Open System Settings, turn ChikiBam on, then Quit & Reopen."
+            : "Could not reset the permission record. Remove ChikiBam from the list in System Settings and add it again.")
     }
 
     private func handleRelaunch() {

@@ -6,7 +6,7 @@ import ChikiBamCore
 @MainActor
 final class SolutionPanel: NSView {
     let closeButton = PanelButton(title: "×", style: .small)
-    let scrollView = NSScrollView()
+    let scrollView = SmoothScrollView()
     let textView: NSTextView
 
     /// «×» — закрыть панель.

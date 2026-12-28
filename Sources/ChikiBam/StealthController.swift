@@ -23,13 +23,13 @@ final class StealthController {
         applyInitial()
     }
 
-    /// Включить/выключить click-through (хоткей ⌃⌥⌘T, шаг 8).
+    /// Включить/выключить click-through (хоткей ⌃⌥T, шаг 8).
     func toggleClickThrough() {
         settings = settings.togglingClickThrough()
-        apply(message: settings.clickThrough ? "Click-through ON (⌃⌥⌘T to exit)" : "Click-through OFF")
+        apply(message: settings.clickThrough ? "Click-through ON (⌃⌥T to exit)" : "Click-through OFF")
     }
 
-    /// Изменить непрозрачность на шаг 0.1 или на произвольную величину (хоткеи ⌃⌥⌘[ / ⌃⌥⌘], шаг 8).
+    /// Изменить непрозрачность на шаг 0.1 или на произвольную величину (хоткеи ⌃⌥[ / ⌃⌥], шаг 8).
     func adjustOpacity(by delta: Double) {
         let next = settings.adjustingOpacity(by: delta)
         guard next.opacity != settings.opacity else { return }

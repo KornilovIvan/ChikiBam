@@ -6,8 +6,8 @@ import ChikiBamCore
 ///
 /// ```
 /// Ready when you are
-/// [⌃⌥⌘L]  Live listen to the interviewer, then answer
-/// [⌃⌥⌘R]  Record once, then answer
+/// [⌃⌥L]  Live listen to the interviewer, then answer
+/// [⌃⌥R]  Record once, then answer
 /// ...
 /// ```
 @MainActor
@@ -21,7 +21,7 @@ final class HintView: NSView {
     static let chipPaddingY: CGFloat = 1
 
     private let title = Hint.title
-    private let rows: [HintRow]
+    private var rows: [HintRow]
 
     /// Для проверок `--sheet-test`.
     var displayedTitle: String { title }
@@ -36,6 +36,14 @@ final class HintView: NSView {
 
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
+    }
+
+    /// Обновить строки (хоткеи могли переопределить в `settings.json`).
+    func setRows(_ rows: [HintRow]) {
+        guard rows != self.rows else { return }
+        self.rows = rows
+        needsDisplay = true
+        superview?.needsLayout = true
     }
 
     // MARK: - Разметка

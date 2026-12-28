@@ -361,7 +361,7 @@ final class ChatListCanvas: NSView {
 final class ChatsSidebarView: NSView, NSTextFieldDelegate {
     let hideButton = PanelButton(symbol: "sidebar.left", style: .ghost)
     let newChatButton = NewChatButton()
-    let scrollView = NSScrollView()
+    let scrollView = SmoothScrollView()
     let canvas = ChatListCanvas()
     let renameField = InputField()
 

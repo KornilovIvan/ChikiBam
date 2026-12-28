@@ -74,7 +74,7 @@ final class InputBarView: NSView, NSTextFieldDelegate {
         field.stringValue = value
     }
 
-    /// Фокус в поле ввода (хоткей ⌃⌥⌘I).
+    /// Фокус в поле ввода (хоткей ⌃⌥I).
     func focusField() {
         window?.makeFirstResponder(field)
     }

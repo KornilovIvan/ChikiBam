@@ -282,4 +282,39 @@ struct SettingsStoreAppearanceTests {
         #expect(raw?["language"] as? String == "ru")
         #expect(raw?["contextLimit"] as? Int == 8000)
     }
+
+    @Test("hotkeys: чтение с обрезкой, запись только при наличии переопределений")
+    func hotkeysOverrides() throws {
+        let parsed = SettingsMigration.normalize(raw: [
+            "version": 1,
+            "hotkeys": ["live": " ⌘⇧L ", "nope": 5],
+        ])
+        #expect(parsed.settings.hotkeys == ["live": "⌘⇧L"])
+        #expect(SettingsMigration.normalize(raw: [:]).settings.hotkeys.isEmpty)
+
+        let canonical = SettingsMigration.normalizedForSave(AppSettings(hotkeys: [
+            " live ": " ⌘⇧L ",
+            "": "x",
+            "quit": "   ",
+        ]))
+        #expect(canonical.hotkeys == ["live": "⌘⇧L"])
+
+        let (store, _, url) = makeStore()
+        let saved = try store.update { $0.hotkeys = ["live": "⌘⇧L"] }
+        #expect(saved.hotkeys == ["live": "⌘⇧L"])
+        let raw = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any]
+        #expect((raw?["hotkeys"] as? [String: String]) == ["live": "⌘⇧L"])
+        #expect(store.load().hotkeys == ["live": "⌘⇧L"])
+
+        // Форма настроек не стирает переопределения.
+        let form = SettingsForm(settings: store.load())
+        let candidate = form.candidate(basedOn: store.load())
+        #expect(candidate.hotkeys == ["live": "⌘⇧L"])
+
+        // Пустой словарь — ключа в файле нет.
+        let cleared = try store.update { $0.hotkeys = [:] }
+        #expect(cleared.hotkeys.isEmpty)
+        let clearedRaw = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any]
+        #expect(clearedRaw?["hotkeys"] == nil)
+    }
 }

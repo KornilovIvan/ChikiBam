@@ -16,48 +16,56 @@ if let exitCode = LiveTestCommand.runIfRequested(CommandLine.arguments) {
     exit(exitCode)
 }
 
-// Служебный режим: сетевые клиенты — ключи, распознавание, чат, гейт (шаг 17).
-if let exitCode = await NetTestCommand.runIfRequested(CommandLine.arguments) {
-    exit(exitCode)
+/// Состояние асинхронной CLI-команды для синхронного ожидания на главном потоке.
+@MainActor
+private final class AsyncCLIState {
+    var exitCode: Int32?
+    var finished = false
 }
 
-// Служебный режим: реплей WAV через LiveEngine (шаг 18).
-if let exitCode = await LiveEngineTestCommand.runIfRequested(CommandLine.arguments) {
-    exit(exitCode)
+/// Запустить асинхронный служебный режим и дождаться его, прокачивая главный
+/// run loop (он разгружает главную очередь, без которой не выполняются
+/// `@MainActor`-задачи и `DispatchQueue.main.async`).
+@MainActor
+private func runAsyncCLI(_ commands: [@MainActor () async -> Int32?]) -> Int32? {
+    for command in commands {
+        let state = AsyncCLIState()
+        Task { @MainActor in
+            state.exitCode = await command()
+            state.finished = true
+            CFRunLoopStop(CFRunLoopGetMain())
+        }
+        while !state.finished {
+            _ = RunLoop.main.run(mode: .default, before: Date(timeIntervalSinceNow: 0.05))
+        }
+        if let code = state.exitCode {
+            return code
+        }
+    }
+    return nil
 }
 
-// Служебный режим: вопрос без UI — чат и память должны попасть в chats.json (шаг 21).
-if let exitCode = await AskTestCommand.runIfRequested(CommandLine.arguments) {
-    exit(exitCode)
-}
+// Асинхронные служебные режимы: сеть (шаг 17), LiveEngine (18), вопрос (21),
+// каркас оверлея (22), лента (23), вкладки (24), чаты (25), настройки (26),
+// подсказка/шторки/тост (27).
+//
+// ВАЖНО: вызывать их через `await` в top-level нельзя. Тогда main становится
+// async-main, и `NSApplication.run()` перестаёт разгружать главную очередь:
+// молча перестают работать все `Task { @MainActor … }` и `DispatchQueue.main.async`
+// (глобальные хоткеи, стрим ответов, автоскрытие уведомлений).
+let asyncCLICommands: [@MainActor () async -> Int32?] = [
+    { await NetTestCommand.runIfRequested(CommandLine.arguments) },
+    { await LiveEngineTestCommand.runIfRequested(CommandLine.arguments) },
+    { await AskTestCommand.runIfRequested(CommandLine.arguments) },
+    { await PanelTestCommand.runIfRequested(CommandLine.arguments) },
+    { await ConversationTestCommand.runIfRequested(CommandLine.arguments) },
+    { await StageTestCommand.runIfRequested(CommandLine.arguments) },
+    { await SidebarTestCommand.runIfRequested(CommandLine.arguments) },
+    { await SettingsTestCommand.runIfRequested(CommandLine.arguments) },
+    { await SheetTestCommand.runIfRequested(CommandLine.arguments) }
+]
 
-// Служебный режим: каркас оверлея (шапка + InputBar) без запуска приложения (шаг 22).
-if let exitCode = await PanelTestCommand.runIfRequested(CommandLine.arguments) {
-    exit(exitCode)
-}
-
-// Служебный режим: лента транскрипта на TextKit 2 (шаг 23).
-if let exitCode = await ConversationTestCommand.runIfRequested(CommandLine.arguments) {
-    exit(exitCode)
-}
-
-// Служебный режим: вкладки Talk/Solution и панель решения (шаг 24).
-if let exitCode = await StageTestCommand.runIfRequested(CommandLine.arguments) {
-    exit(exitCode)
-}
-
-// Служебный режим: список чатов (шаг 25).
-if let exitCode = await SidebarTestCommand.runIfRequested(CommandLine.arguments) {
-    exit(exitCode)
-}
-
-// Служебный режим: окно настроек, тема и размер шрифта (шаг 26).
-if let exitCode = await SettingsTestCommand.runIfRequested(CommandLine.arguments) {
-    exit(exitCode)
-}
-
-// Служебный режим: подсказка, окна контекста/вопросов и тост (шаг 27).
-if let exitCode = await SheetTestCommand.runIfRequested(CommandLine.arguments) {
+if let exitCode = runAsyncCLI(asyncCLICommands) {
     exit(exitCode)
 }
 

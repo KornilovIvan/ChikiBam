@@ -60,11 +60,11 @@ public enum MicStatus {
     public static let noticeSeconds: Double = 4.5
 
     public static var liveKey: String {
-        HotkeyDefaults.bindings[.live]?.displayString ?? "⌃⌥⌘L"
+        HotkeyDefaults.bindings[.live]?.displayString ?? "⌃⌥L"
     }
 
     public static var recordKey: String {
-        HotkeyDefaults.bindings[.recordNow]?.displayString ?? "⌃⌥⌘R"
+        HotkeyDefaults.bindings[.recordNow]?.displayString ?? "⌃⌥R"
     }
 
     /// Лог-кривая RMS → 0…1 для метра (эталон: `meterLevel`).

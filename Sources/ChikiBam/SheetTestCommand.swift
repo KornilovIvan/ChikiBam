@@ -84,7 +84,7 @@ enum SheetTestCommand {
         check(root.conversation.hintView.displayedTitle == "Ready when you are", "hint title")
         check(root.conversation.hintView.displayedRows.count == 7, "hint has 7 rows")
         check(
-            root.conversation.hintView.displayedRows.first?.keys == ["⌃⌥⌘L"],
+            root.conversation.hintView.displayedRows.first?.keys == ["⌃⌥L"],
             "hint shows our Live hotkey"
         )
         check(
