@@ -13,6 +13,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var screenPermission: ScreenPermissionController?
     private let screenshotService = ScreenshotService()
     private var stealthCheck: StealthCheckController?
+    private var appController: AppController?
+    private var liveAudio: LiveAudioSession?
+    private var rootView: PanelRootView?
+    /// Уведомление в подписи шапки (статус AppController или локальное, например «Opacity 50%»).
+    private var noticeText = ""
+    private var noticeBusy = false
+    private var localNoticeTask: Task<Void, Never>?
+    /// Состояние панели решения по чатам (вкладка Talk/Solution запоминается для каждого чата).
+    private var solutionStore = SolutionStore()
+    private var solutionChatID = ""
+    /// Настройки на диске (шаг 26): чтение/запись `settings.json` + ключи.
+    private lazy var settingsStore = SettingsStore(keyStore: APIKeyStoreFactory.make())
 
     func applicationWillFinishLaunching(_ notification: Notification) {
         // Второй экземпляр просит первый показать окно и сразу выходит.
@@ -29,6 +41,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         observeSystemChanges()
         registerHotkeys()
 
+        // Однократный перенос настроек/ключей/чатов из EasySobes (шаг 16).
+        importFromEasySobesIfNeeded()
+
+        // Связка AppController + ChatsController + Live (шаг 21).
+        startAppController()
+
+        // Отладочный запуск оверлея без онбординга разрешения: `ChikiBam --show-panel`.
+        if CommandLine.arguments.contains("--show-panel") {
+            showPanel()
+            return
+        }
+
         // Оверлей показываем после онбординга разрешения на запись экрана.
         let permission = ScreenPermissionController { [weak self] in
             self?.showPanel()
@@ -36,6 +60,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         screenPermission = permission
         permission.start()
+    }
+
+    /// Перенос данных из Electron-версии при первом запуске (шаг 16).
+    private func importFromEasySobesIfNeeded() {
+        let keyStore = APIKeyStoreFactory.make()
+        let summary = EasySobesImporter.importIfNeeded(keyStore: keyStore)
+        let storage = AppSignature.isAdHoc ? "file" : "keychain"
+        AppLog.shared.write(
+            "settings import: \(summary.reason) (chats=\(summary.chats), keys=\(summary.keys), store=\(storage))"
+        )
+        let settings = SettingsStore(keyStore: keyStore).load()
+        AppLog.shared.write(
+            "settings: loaded (keys=\(APIKeys(settings: settings).count), model=\(settings.chatModel), language=\(settings.language))"
+        )
     }
 
     /// Временный запуск StealthCheck при старте (кнопка в UI появится на шаге 26).
@@ -53,6 +91,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationWillTerminate(_ notification: Notification) {
         hotkeys?.unregisterAll()
         windowState?.flushSave()
+        appController?.flush()
+    }
+
+    /// Связка вопросов/Live/чатов + звуковой мост (шаг 21).
+    private func startAppController() {
+        let wiring = AppWiring.make(screenshotService: screenshotService)
+        appController = wiring.controller
+        liveAudio = wiring.audio
+        wiring.controller.onEvent = { [weak self] event in
+            self?.handleAppEvent(event)
+        }
+        wiring.controller.loadChats()
+        let chats = wiring.controller.chats
+        AppLog.shared.write(
+            "chats: loaded \(chats.chats.count), active=\(chats.activeID), title=\(chats.activeChat.title)"
+        )
     }
 
     // MARK: - Горячие клавиши
@@ -73,6 +127,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .focusInput:
             showPanel()
             panel?.focus()
+            rootView?.focusInput()
         case .clickThrough:
             stealth?.toggleClickThrough()
         case .opacityDown:
@@ -90,24 +145,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .quit:
             NSApp.terminate(nil)
         case .screenshot:
-            captureScreenshot()
-        case .live, .recordNow, .clear:
-            // Эти действия появятся на шагах 18/19/22 — пока только фиксируем в логе.
-            break
-        }
-    }
-
-    /// ⌃⌥⌘S: снять экран и записать результат в лог (отправка на vision — шаг 17).
-    private func captureScreenshot() {
-        Task {
-            do {
-                let shot = try await screenshotService.captureForQuestion()
-                AppLog.shared.write(
-                    "screenshot: \(shot.pixelWidth)×\(shot.pixelHeight) \(shot.sourceDescription), \(shot.jpegData.count) bytes"
-                )
-            } catch {
-                AppLog.shared.write("screenshot failed: \(error)")
-            }
+            appController?.askScreen()
+        case .live:
+            appController?.toggleLive()
+        case .recordNow:
+            Task { [weak self] in await self?.appController?.toggleRecord() }
+        case .clear:
+            appController?.clearAll()
         }
     }
 
@@ -123,17 +167,444 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // MARK: - Панель-оверлей
 
     private func showPanel() {
+        var created = false
         if panel == nil {
+            // Тема и размер шрифта из настроек — до создания видов, чтобы они
+            // сразу рисовались правильной палитрой.
+            let initial = appController?.settings ?? AppSettings()
+            PanelTheme.apply(
+                theme: initial.appearance,
+                fontSize: CGFloat(SettingsForm.clampFont(initial.fontSize))
+            )
             let panel = OverlayPanel()
             let state = OverlayWindowState(panel: panel)
             state.restoreOrPlaceInitial()
             let stealth = StealthController(panel: panel, windowState: state)
+            let root = PanelRootView(frame: NSRect(origin: .zero, size: panel.frame.size))
+            root.autoresizingMask = [.width, .height]
+            panel.contentView = root
+            configurePanelActions(root)
+            root.onTick = { [weak self] in self?.refreshHeader() }
+            stealth.onChange = { [weak self] status in
+                self?.handleStealthChange(status)
+            }
             self.panel = panel
             self.windowState = state
             self.stealth = stealth
+            self.rootView = root
             observeWindowChanges(panel)
+            handleStealthChange(stealth.status)
+            refreshHeader()
+            refreshInput()
+            if let controller = appController {
+                // Состояние списка чатов хранится в window-state.json (`chatsOpen`).
+                controller.chats.setSidebarOpen(state.chatsOpen)
+                root.updateConversation(controller.model)
+                handleSolutionEvent(controller.model.lastSolution)
+                AppLog.shared.write("conversation: \(controller.model.conversationBlocks.count) blocks restored")
+            }
+            root.setSidebarVisible(appController?.chats.isSidebarOpen ?? true)
+            refreshSidebar()
+            created = true
         }
         panel?.show()
+        refreshHeader()
+        if created, let panel {
+            AppLog.shared.write(
+                "panel: shown \(Int(panel.frame.width))x\(Int(panel.frame.height))"
+                    + " (header=\(Int(PanelTheme.headerHeight)), input=\(Int(PanelTheme.footerHeight)))"
+            )
+        }
+    }
+
+    // MARK: - Действия UI (шаг 22)
+
+    private func configurePanelActions(_ root: PanelRootView) {
+        root.header.settingsButton.onClick = { [weak self] in
+            self?.toggleSettings()
+        }
+        root.header.hideButton.onClick = { [weak self] in
+            self?.panel?.hide()
+        }
+        root.inputBar.onSend = { [weak self] in self?.submitTyped() }
+        root.inputBar.onSendScreen = { [weak self] in self?.submitScreen() }
+        root.inputBar.onToggleLive = { [weak self] in self?.appController?.toggleLive() }
+        root.inputBar.onContext = { [weak self] in
+            self?.openContextSheet()
+        }
+        root.inputBar.onQuestions = { [weak self] in
+            self?.openQuestionsSheet()
+        }
+        root.inputBar.onTextChange = { [weak self] in self?.refreshInput() }
+        root.conversation.onAction = { [weak self] action in
+            self?.handleConversationAction(action)
+        }
+        root.stage.onSelectTab = { [weak self] tab in
+            self?.selectSolutionTab(tab)
+        }
+        root.stage.solutionPanel.onClose = { [weak self] in
+            self?.dismissSolution()
+        }
+        root.header.chatsButton.onClick = { [weak self] in
+            self?.appController?.chats.setSidebarOpen(true)
+        }
+        root.sidebar.onHide = { [weak self] in
+            self?.appController?.chats.setSidebarOpen(false)
+        }
+        root.sidebar.onNew = { [weak self] in
+            self?.appController?.newChat()
+        }
+        root.sidebar.onSelect = { [weak self] id in
+            self?.appController?.selectChat(id: id)
+        }
+        root.sidebar.onRename = { [weak self] id, title in
+            self?.appController?.chats.rename(id: id, title: title)
+        }
+        root.sidebar.onDelete = { [weak self] id in
+            self?.appController?.deleteChat(id: id)
+        }
+        // Настройки (шаг 26)
+        root.settingsView.onBack = { [weak self] in self?.closeSettings() }
+        root.settingsView.onSave = { [weak self] in self?.saveSettings() }
+        root.settingsView.onCheckKeys = { [weak self] in self?.checkSettingsKeys() }
+        root.settingsView.onCheckHidden = { [weak self] in self?.runSettingsStealthCheck() }
+        root.settingsView.onThemeChange = { [weak self] value in
+            self?.persistAppearance { $0.theme = value }
+        }
+        root.settingsView.onFontSizeChange = { [weak self] value in
+            self?.persistAppearance { $0.fontSize = value }
+        }
+        // Контекст и вопросы (шаг 27)
+        root.contextSheet.onCancel = { [weak self] in self?.closeContextSheet() }
+        root.contextSheet.onSave = { [weak self] text in self?.saveContextSheet(text) }
+        root.questionsSheet.onClose = { [weak self] in self?.closeQuestionsSheet() }
+        root.questionsSheet.onCopy = { [weak self] questions in self?.copyQuestions(questions) }
+    }
+
+    // MARK: - Контекст и вопросы (шаг 27)
+
+    /// «Add context»: окно контекста активного чата (эталон: `openContext`).
+    private func openContextSheet() {
+        guard let root = rootView, let controller = appController else { return }
+        let chat = controller.chats.activeChat
+        root.contextSheet.open(
+            title: ContextSheet.title(chatTitle: chat.title),
+            text: chat.context,
+            limit: controller.settings.contextLimit
+        )
+        root.setContextSheetVisible(true)
+        root.layoutSubtreeIfNeeded()
+        root.window?.makeFirstResponder(root.contextSheet.editor)
+        AppLog.shared.write("context: opened (chat=\(chat.id), limit=\(controller.settings.contextLimit))")
+    }
+
+    private func closeContextSheet() {
+        rootView?.setContextSheetVisible(false)
+    }
+
+    /// «Save»: контекст в чат (AppController сам покажет «Context saved…» / «Context cleared»).
+    private func saveContextSheet(_ text: String) {
+        if let controller = appController {
+            _ = controller.setChatContext(text, for: controller.chats.activeID)
+        }
+        closeContextSheet()
+    }
+
+    /// «Questions»: список вопросов интервьюера из чата (эталон: `openQuestions`).
+    private func openQuestionsSheet() {
+        guard let root = rootView, let controller = appController else { return }
+        let chat = controller.chats.activeChat
+        let questions = QuestionsSheet.items(messages: chat.messages, turns: chat.turns)
+        root.questionsSheet.open(questions: questions)
+        root.setQuestionsSheetVisible(true)
+        root.layoutSubtreeIfNeeded()
+        root.window?.makeFirstResponder(root.questionsSheet)
+        AppLog.shared.write("questions: opened (\(questions.count))")
+    }
+
+    private func closeQuestionsSheet() {
+        rootView?.setQuestionsSheetVisible(false)
+    }
+
+    /// «Copy» в окне вопросов: «1. …» в буфер + тост «Copied N questions».
+    private func copyQuestions(_ questions: [String]) {
+        guard !questions.isEmpty else {
+            showLocalNotice(QuestionsSheet.copyNotice(count: 0))
+            return
+        }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(QuestionsSheet.copyText(questions), forType: .string)
+        let notice = QuestionsSheet.copyNotice(count: questions.count)
+        rootView?.showToast(notice)
+        AppLog.shared.write("questions: copied \(questions.count)")
+    }
+
+    // MARK: - Настройки (шаг 26)
+
+    private func toggleSettings() {
+        guard let root = rootView else { return }
+        if root.isSettingsVisible {
+            closeSettings()
+        } else {
+            openSettings()
+        }
+    }
+
+    private func openSettings() {
+        guard let root = rootView, let controller = appController else { return }
+        root.settingsView.load(SettingsForm(settings: controller.settings))
+        root.setSettingsVisible(true)
+        root.layoutSubtreeIfNeeded()
+    }
+
+    private func closeSettings() {
+        rootView?.setSettingsVisible(false)
+        rootView?.layoutSubtreeIfNeeded()
+    }
+
+    /// «Save»: `SettingsStore.update` (мердж в файл на диске, ключи — в активное
+    /// хранилище) → перезагрузка настроек → закрыть и сказать «Settings saved».
+    private func saveSettings() {
+        guard let root = rootView else { return }
+        let form = root.settingsView.form
+        do {
+            let saved = try settingsStore.update { form.apply(to: &$0) }
+            AppLog.shared.write(
+                "settings: saved (theme=\(saved.theme), fontSize=\(saved.fontSize), "
+                    + "language=\(saved.language), contextLimit=\(saved.contextLimit))"
+            )
+            appController?.reloadSettings()
+            closeSettings()
+            showLocalNotice("Settings saved")
+        } catch {
+            AppLog.shared.write("settings: save failed: \(error)")
+            showLocalNotice("Could not save settings")
+        }
+    }
+
+    /// «Check keys»: проверка ключей из формы (`KeyProbe` → Speech/Text/Images).
+    private func checkSettingsKeys() {
+        guard let root = rootView, let controller = appController else { return }
+        let form = root.settingsView.form
+        let candidate = form.candidate(basedOn: controller.settings)
+        root.settingsView.setCheckingKeys(true)
+        Task { [weak self] in
+            let lines = await KeyProbe(log: { AppLog.shared.write($0) }).checkAll(settings: candidate)
+            AppLog.shared.write(
+                "settings: check keys → "
+                    + lines.map { "\($0.label):\($0.ok ? "ok" : "bad")" }.joined(separator: ", ")
+            )
+            guard let self else { return }
+            self.rootView?.settingsView.setCheckingKeys(false)
+            self.rootView?.settingsView.setKeyCheck(lines)
+        }
+    }
+
+    /// «Check hidden»: снять экран и показать, что видят зрители шаринга.
+    private func runSettingsStealthCheck() {
+        closeSettings()
+        guard let panel else { return }
+        noticeText = "Capturing…"
+        noticeBusy = true
+        refreshHeader()
+        let check = StealthCheckController()
+        stealthCheck = check
+        Task { [weak self] in
+            await check.run(panel: panel)
+            guard let self else { return }
+            self.noticeText = ""
+            self.noticeBusy = false
+            self.refreshHeader()
+        }
+    }
+
+    /// Тема/шрифт применяются сразу (как в эталоне — без кнопки Save),
+    /// а сохраняются в `settings.json` через `SettingsStore.update`.
+    private func persistAppearance(_ mutate: @escaping (inout AppSettings) -> Void) {
+        do {
+            _ = try settingsStore.update(mutate)
+        } catch {
+            AppLog.shared.write("settings: appearance save failed: \(error)")
+        }
+        appController?.reloadSettings()
+    }
+
+    /// Применить тему и размер шрифта к открытому окну.
+    private func applyAppearance(_ settings: AppSettings) {
+        let theme = settings.appearance
+        let fontSize = CGFloat(SettingsForm.clampFont(settings.fontSize))
+        guard PanelTheme.theme != theme || PanelTheme.fontSize != fontSize else { return }
+        PanelTheme.apply(theme: theme, fontSize: fontSize)
+        guard let root = rootView else { return }
+        root.applyTheme()
+        if let controller = appController {
+            // Лента была сброшена — перерисовываем целиком новым стилем.
+            root.updateConversation(controller.model)
+        }
+        refreshHeader()
+        refreshInput()
+        root.layoutSubtreeIfNeeded()
+        AppLog.shared.write(
+            "settings: appearance theme=\(theme.rawValue) fontSize=\(Int(fontSize))"
+        )
+    }
+
+    // MARK: - Список чатов (шаг 25)
+
+    private func refreshSidebar() {
+        guard let root = rootView, let controller = appController else { return }
+        root.sidebar.update(chats: controller.chats.chats, activeID: controller.chats.activeID)
+    }
+
+    /// Чипы в ленте: «Answer» (повтор вопроса/ответа), «Copy» и «Solution».
+    private func handleConversationAction(_ action: ConversationAction) {
+        switch action {
+        case .retry(let id):
+            appController?.retry(id: id)
+        case .answer(let question):
+            appController?.retry(question: question)
+        case .copy(let text):
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(text, forType: .string)
+            rootView?.showToast("Copied")
+        case .solution(let text):
+            let chatID = appController?.chats.activeID ?? ""
+            let narrow = rootView?.stage.isNarrow ?? false
+            let state = solutionStore.mutate(chatID) { $0.open(text, narrow: narrow) }
+            rootView?.updateSolution(state)
+        }
+    }
+
+    // MARK: - Панель решения (шаг 24)
+
+    /// Событие `.solution`: стрим (маркер), смена чата или очистка.
+    private func handleSolutionEvent(_ text: String?) {
+        let chatID = appController?.chats.activeID ?? ""
+        let switched = chatID != solutionChatID
+        solutionChatID = chatID
+        let narrow = rootView?.stage.isNarrow ?? false
+        let state = solutionStore.mutate(chatID) { state in
+            // `paintChat` эталона: при смене чата запрет после «×» снимается.
+            if switched { state.allowAutoOpen() }
+            if let text, !text.isEmpty {
+                // При загрузке чата вкладка не переключается — остаётся сохранённая.
+                state.show(text, narrow: narrow, autoSwitch: !switched)
+            } else {
+                state.clear()
+            }
+        }
+        rootView?.updateSolution(state)
+    }
+
+    private func selectSolutionTab(_ tab: SolutionTab) {
+        let chatID = appController?.chats.activeID ?? ""
+        let state = solutionStore.mutate(chatID) { $0.select(tab) }
+        rootView?.updateSolution(state)
+    }
+
+    /// `×` в панели решения: закрыть и не открывать автоматически до нового ответа.
+    private func dismissSolution() {
+        let chatID = appController?.chats.activeID ?? ""
+        let state = solutionStore.mutate(chatID) { $0.dismiss() }
+        rootView?.updateSolution(state)
+    }
+
+    /// Enter / кнопка Send: вопрос из поля ввода (поле очищается всегда, как в эталоне).
+    private func submitTyped() {
+        guard let root = rootView else { return }
+        let text = root.inputBar.text
+        root.inputBar.clearText()
+        appController?.askTyped(text)
+        refreshInput()
+    }
+
+    /// Кнопка Send screen: текст поля уходит вместе со скриншотом (как `askScreen` эталона).
+    private func submitScreen() {
+        guard let root = rootView else { return }
+        let text = root.inputBar.text
+        root.inputBar.clearText()
+        appController?.askScreen(text)
+        refreshInput()
+    }
+
+    // MARK: - Состояние шапки и нижней панели
+
+    private func handleAppEvent(_ event: AppEvent) {
+        switch event {
+        case .status(let text):
+            localNoticeTask?.cancel()
+            noticeText = text ?? ""
+            noticeBusy = appController?.noticeBusy ?? false
+            refreshHeader()
+            refreshInput()
+        case .liveChanged, .liveTranscribing, .manualRecording:
+            refreshHeader()
+            refreshInput()
+        case .transcriptChanged:
+            if let controller = appController {
+                rootView?.updateConversation(controller.model)
+            }
+        case .runStarted:
+            // `run` эталона снимает запрет после «×».
+            let chatID = appController?.chats.activeID ?? ""
+            let state = solutionStore.mutate(chatID) { $0.allowAutoOpen() }
+            rootView?.updateSolution(state)
+        case .solution(let text):
+            handleSolutionEvent(text)
+        case .chatsChanged:
+            refreshSidebar()
+        case .sidebarChanged(let open):
+            rootView?.setSidebarVisible(open)
+            windowState?.setChatsOpen(open)
+        case .settingsChanged:
+            applyAppearance(appController?.settings ?? AppSettings())
+        case .log:
+            break
+        }
+    }
+
+    private func handleStealthChange(_ status: StealthStatus) {
+        if !status.message.isEmpty {
+            showLocalNotice(status.message)
+        }
+        refreshHeader()
+    }
+
+    private func refreshHeader() {
+        guard let root = rootView, let controller = appController else { return }
+        root.updateHeader(
+            mic: controller.micState(),
+            notice: noticeText,
+            noticeBusy: noticeBusy,
+            stealthText: MicStatus.stealthText(stealth?.status),
+            now: Date().timeIntervalSince1970 * 1000
+        )
+    }
+
+    private func refreshInput() {
+        guard let root = rootView, let controller = appController else { return }
+        root.updateInput(InputBarState(
+            text: root.inputBar.text,
+            isBusy: controller.isBusy,
+            queued: controller.queuedCount,
+            isLive: controller.isLive,
+            isRecording: controller.isManualRecording,
+            maxQueued: AppController.maxQueued
+        ))
+    }
+
+    /// Уведомление шапки от UI (на 4.5 с, как `setStatus` эталона).
+    private func showLocalNotice(_ text: String) {
+        localNoticeTask?.cancel()
+        noticeText = text
+        noticeBusy = false
+        refreshHeader()
+        localNoticeTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(MicStatus.noticeSeconds))
+            guard !Task.isCancelled else { return }
+            self?.noticeText = ""
+            self?.refreshHeader()
+        }
     }
 
     /// Перетаскивание/ресайз окна → сохраняем состояние с задержкой.
@@ -220,6 +691,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private nonisolated func handleShowRequest(_ notification: Notification) {
+        AppLog.shared.write("panel: show request from another instance")
         Task { @MainActor [weak self] in
             self?.showPanel()
         }

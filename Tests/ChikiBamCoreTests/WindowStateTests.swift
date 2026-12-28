@@ -70,4 +70,26 @@ struct WindowStateTests {
         let rect = CGRect(x: 10.5, y: 20.5, width: 300, height: 200)
         #expect(WindowFrame(rect).rect == rect)
     }
+
+    @Test func chatsOpenDefaultsTrueForOldFiles() throws {
+        // Старый window-state.json без `chatsOpen` читается, список чатов открыт.
+        let json = """
+        {"version": 1, "frame": {"x": 1, "y": 2, "width": 3, "height": 4}, "opacity": 0.5}
+        """
+        let state = try JSONDecoder().decode(WindowState.self, from: Data(json.utf8))
+        #expect(state.chatsOpen == true)
+        #expect(state.opacity == 0.5)
+        #expect(state.frame == WindowFrame(x: 1, y: 2, width: 3, height: 4))
+
+        // Свёрнутый список сохраняется и читается обратно.
+        let collapsed = WindowState(
+            frame: WindowFrame(x: 1, y: 2, width: 3, height: 4),
+            opacity: 1,
+            chatsOpen: false
+        )
+        let data = try JSONEncoder().encode(collapsed)
+        let decoded = try JSONDecoder().decode(WindowState.self, from: data)
+        #expect(decoded == collapsed)
+        #expect(decoded.chatsOpen == false)
+    }
 }

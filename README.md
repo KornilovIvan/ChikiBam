@@ -32,6 +32,30 @@ python3 scripts/make-icon.py               # перегенерировать и
 ./build/ChikiBam.app/Contents/MacOS/ChikiBam --vad-test /tmp/sample.wav
 # Live-пайплайн (audio capture → VAD) на N секунд (шаг 13)
 ./build/ChikiBam.app/Contents/MacOS/ChikiBam --live-test 20
+
+# Сетевые клиенты без UI (шаг 17)
+./build/ChikiBam.app/Contents/MacOS/ChikiBam --keys-check
+./build/ChikiBam.app/Contents/MacOS/ChikiBam --transcribe-test /tmp/sample.wav
+./build/ChikiBam.app/Contents/MacOS/ChikiBam --chat-test "What is TCP?" [--dialog]
+./build/ChikiBam.app/Contents/MacOS/ChikiBam --gate-test "Walk me through a time you"
+# Движок Live на готовом WAV (шаг 18)
+./build/ChikiBam.app/Contents/MacOS/ChikiBam --live-engine-test /tmp/sample.wav
+# Полный путь без UI: AppController → ответ → chats.json (шаг 21)
+./build/ChikiBam.app/Contents/MacOS/ChikiBam --ask-test "What is TCP?"
+# Каркас оверлея без запуска приложения: шапка + InputBar, проверки и PNG (шаг 22)
+./build/ChikiBam.app/Contents/MacOS/ChikiBam --panel-test [--size 780x460] [--png /tmp/panel]
+# Отладка UI: показать оверлей без онбординга разрешения на запись экрана
+./build/ChikiBam.app/Contents/MacOS/ChikiBam --show-panel
+# Лента транскрипта на TextKit 2: стрим, ошибки, skipped/held, PNG (шаг 23)
+./build/ChikiBam.app/Contents/MacOS/ChikiBam --conversation-test [--png /tmp/conv]
+# Вкладки Talk/Solution и панель решения (шаг 24)
+./build/ChikiBam.app/Contents/MacOS/ChikiBam --stage-test [--png /tmp/stage]
+# Список чатов: выбор, создание, переименование, удаление, сворачивание (шаг 25)
+./build/ChikiBam.app/Contents/MacOS/ChikiBam --sidebar-test [--png /tmp/sidebar]
+# Настройки: тема, шрифт, язык, три сервера, contextLimit, Check keys / Check hidden (шаг 26)
+./build/ChikiBam.app/Contents/MacOS/ChikiBam --settings-test [--png /tmp/settings]
+# Подсказка на пустом экране, окна контекста и вопросов, тост (шаг 27)
+./build/ChikiBam.app/Contents/MacOS/ChikiBam --sheet-test [--png /tmp/sheet]
 ```
 
 `swift`/`swift test`/`swift build` нужно запускать тулчейном из `~/Library/Developer/Toolchains` — добавь его в PATH:
@@ -47,11 +71,11 @@ export PATH="$HOME/Library/Developer/Toolchains/swift-6.0.3-RELEASE.xctoolchain/
 | Комбинация | Действие |
 |---|---|
 | `⌃⌥⌘Space` | показать/скрыть оверлей |
-| `⌃⌥⌘L` | Live (шаг 18) |
-| `⌃⌥⌘R` | запись/ответ сейчас (шаг 18/22) |
-| `⌃⌥⌘S` | скриншот (шаг 10) |
-| `⌃⌥⌘I` | фокус ввода |
-| `⌃⌥⌘K` | очистить (шаг 19/26) |
+| `⌃⌥⌘L` | Live вкл/выкл |
+| `⌃⌥⌘R` | в Live — дорезать реплику; вне Live — ручная запись/стоп |
+| `⌃⌥⌘S` | вопрос по скриншоту |
+| `⌃⌥⌘I` | фокус ввода (показать оверлей и поставить курсор в поле) |
+| `⌃⌥⌘K` | очистить активный чат и транскрипт |
 | `⌃⌥⌘T` | click-through |
 | `⌃⌥⌘[` / `⌃⌥⌘]` | прозрачность −/+ 0.1 |
 | `⌃⌥⌘↑ ↓ ← →` | сдвиг окна на 40 px |
@@ -65,7 +89,23 @@ export PATH="$HOME/Library/Developer/Toolchains/swift-6.0.3-RELEASE.xctoolchain/
 ```
 Package.swift                  SwiftPM-пакет: ChikiBam (executable) + ChikiBamCore (библиотека)
 Sources/ChikiBam/              AppKit-приложение: main.swift, AppDelegate.swift, SingleInstance.swift,
-                               OverlayPanel.swift (неактивирующая панель-оверлей), DragAreaView.swift,
+                               OverlayPanel.swift (неактивирующая панель-оверлей),
+                               UI/PanelRootView.swift (каркас: сайдбар | шапка + контент + InputBar),
+                               UI/HeaderView.swift (точка/подпись/метр/таймер/stealth/Settings/Hide, drag-зона),
+                               UI/InputBarView.swift (Live / Send screen / Add context / Questions / поле / Send),
+                               UI/ConversationView.swift (лента на TextKit 2: `NSTextView(usingTextLayoutManager:)`,
+                               аппенд только хвоста, AutoscrollPolicy, чипы-ссылки chikibam://),
+                               UI/StageView.swift (вкладки Talk/Solution, 58/42 в широком окне, одна часть в узком),
+                               UI/SolutionPanel.swift (`Solution` + `×`, свой текст-вью на TextKit 2),
+                               UI/ChatsSidebarView.swift (сайдбар 196 px: `+ New chat`, строки 34 px,
+                               hover-иконки ✎/×, подтверждение удаления, поле переименования в строке),
+                               UI/SettingsView.swift (окно настроек: тема Black/White, A−/A+ 10…26,
+                               язык, три блока серверов, contextLimit, Check keys / Check hidden, Save),
+                               UI/ContextSheetView.swift (окно контекста: Write/Preview, лимит и счётчик,
+                               Tab-отступы, Cancel/Save), UI/QuestionsSheetView.swift (вопросы интервьюера: список, Copy, пустой state),
+                               UI/HintView.swift (подсказка по хоткеям на пустом экране), UI/ToastView.swift (тост),
+                               UI/MarkdownStyler.swift (Markdown + токены кода → NSAttributedString),
+                               UI/PanelButton.swift, UI/MeterView.swift, UI/StatusDotView.swift, UI/PanelTheme.swift,
                                OverlayWindowState.swift (восстановление/сохранение фрейма окна),
                                StealthController.swift (click-through и прозрачность),
                                HotkeyCenter.swift (глобальные хоткеи на Carbon),
@@ -73,15 +113,35 @@ Sources/ChikiBam/              AppKit-приложение: main.swift, AppDeleg
                                ScreenshotService.swift, StealthCheckController.swift, PreviewWindow.swift,
                                TapTestCommand.swift, VadTestCommand.swift, LiveTestCommand.swift,
                                Audio/TapAudioCapture.swift, Audio/TapAudioSource.swift,
-                               Audio/SCStreamAudioSource.swift, Audio/AudioCaptureController.swift
+                               Audio/SCStreamAudioSource.swift, Audio/AudioCaptureController.swift,
+                               NetTestCommand.swift, LiveEngineTestCommand.swift, AskTestCommand.swift,
+                               PanelTestCommand.swift (--panel-test), ConversationTestCommand.swift (--conversation-test),
+                               StageTestCommand.swift (--stage-test), SidebarTestCommand.swift (--sidebar-test),
+                               SettingsTestCommand.swift (--settings-test), SheetTestCommand.swift (--sheet-test),
+                               LiveAudioSession.swift (мост Live/ручной записи), AppWiring.swift
 Sources/ChikiBamCore/          Чистые модули без UI: AppInfo, AppNotifications, InstanceLock, OverlayGeometry,
                                WindowState, WindowStateStore, StealthSettings, HotkeySpec, AppLog,
                                ScreenPermissionState, ScreenshotRules, Wav, AudioMath, AudioRingBuffer,
-                               AudioResampler, AudioSource, FileAudioSource, VadSegmenter, AudioCapturePolicy
+                               AudioResampler, AudioSource, FileAudioSource, VadSegmenter, AudioCapturePolicy,
+                               Language, Prompts, AppSettings, Endpoints, LiveGate, AnswerSplit, Chats,
+                               ChatRequest, SettingsStore, ChatsStore, APIKeyStore, FileAPIKeyStore,
+                               JSONTextRepair, EasySobesImporter, HTTPTransport, SSEParser, MultipartForm,
+                               SpeechForm, WhisperClient, ChatClient, KeyProbe, DialogueText, LiveEngine,
+                               MarkdownParser, CodeTokenizer, TranscriptModel, StreamBatcher, AutoscrollPolicy,
+                               ChatsController, AppController, MicStatus, InputBar, ConversationBlock, SolutionState,
+                               ChatsSidebar (строки/сортировка/состояние списка чатов),
+                               SettingsForm (форма настроек, тема/шрифт, клампы, язык),
+                               Sheets (контекст: лимит/счётчик/отступы; вопросы; строки подсказки)
 Tests/ChikiBamCoreTests/       Тесты Swift Testing (AppInfo, Info.plist, InstanceLock, OverlayGeometry,
                                WindowState, StealthSettings, HotkeySpec, AppLog, ScreenPermissionLogic,
                                ScreenshotRules, Wav, AudioMath, AudioRingBuffer, AudioResampler,
-                               VadSegmenter, FileAudioSource, AudioCapturePolicy)
+                               VadSegmenter, FileAudioSource, AudioCapturePolicy, Prompts, Endpoints,
+                               LiveGate, AnswerSplit, Chats, ChatRequest, Wav helpers, SettingsStore,
+                               ChatsStore, APIKeyStore, FileAPIKeyStore, JSONTextRepair, EasySobesImporter,
+                               SSEParser, MultipartForm, SpeechForm, WhisperClient, ChatClient, KeyProbe,
+                               DialogueText, LiveEngine, MarkdownParser, CodeTokenizer, TranscriptModel,
+                               StreamBatcher, AutoscrollPolicy, ChatsController, AppController, MicStatus,
+                               InputBarState, Conversation, SolutionState)
 Resources/Info.plist           Info.plist бандла: LSUIElement, LSMinimumSystemVersion 14.2,
                                NSScreenCaptureUsageDescription, NSAudioCaptureUsageDescription
 Resources/AppIcon.icns         Иконка бандла (генерируется scripts/make-icon.py)

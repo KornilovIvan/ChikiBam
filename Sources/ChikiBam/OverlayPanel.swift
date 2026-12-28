@@ -22,10 +22,8 @@ final class OverlayPanel: NSPanel {
         )
         configure()
 
-        // Временная drag-зона на всё окно; на шаге 21 её заменит шапка Header.
-        let dragView = DragAreaView(frame: NSRect(origin: .zero, size: OverlayGeometry.defaultSize))
-        dragView.autoresizingMask = [.width, .height]
-        contentView = dragView
+        // contentView собирает AppDelegate на шаге 22: PanelRootView
+        // (шапка-drag + контент + нижняя панель).
     }
 
     private func configure() {

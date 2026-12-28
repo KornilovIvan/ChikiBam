@@ -38,6 +38,18 @@ public enum Wav {
         return data
     }
 
+    /// Тишина заданной длительности (16 кГц / 16 бит / mono по умолчанию) —
+    /// заготовка для проверки ключей (`KeyProbe`, шаг 17).
+    public static func silent(seconds: Double = 0.4, sampleRate: UInt32 = 16000) -> Data {
+        let count = max(1, Int((Double(sampleRate) * seconds).rounded()))
+        return encode(samples: [Int16](repeating: 0, count: count), sampleRate: sampleRate, channels: 1)
+    }
+
+    /// Начинается ли data с WAV-заголовка (`RIFF`).
+    public static func isWav(_ data: Data) -> Bool {
+        data.count >= 4 && data.subdata(in: 0..<4) == Data("RIFF".utf8)
+    }
+
     /// Разбор WAV (PCM 16 бит, 1+ каналов). `nil` для прочих форматов и битых файлов.
     public static func decode(_ data: Data) -> Decoded? {
         guard data.count >= 44,

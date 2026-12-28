@@ -16,6 +16,17 @@ public enum AudioMath {
         samples.withUnsafeBufferPointer { rms($0) }
     }
 
+    /// RMS 16-битных сэмплов (0…1); та же шкала, что у `VadSegmenter.level`.
+    public static func rms(int16 samples: [Int16]) -> Float {
+        guard !samples.isEmpty else { return 0 }
+        var sum: Float = 0
+        for sample in samples {
+            let value = Float(sample) / 32768
+            sum += value * value
+        }
+        return (sum / Float(samples.count)).squareRoot()
+    }
+
     /// Максимальная абсолютная амплитуда.
     public static func peak(_ samples: [Float]) -> Float {
         var result: Float = 0

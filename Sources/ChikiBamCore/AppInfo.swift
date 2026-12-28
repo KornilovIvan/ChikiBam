@@ -16,4 +16,6 @@ public enum AppInfo {
     public static let chatsFileName = "chats.json"
     public static let windowStateFileName = "window-state.json"
     public static let logFileName = "chikibam.log"
+    /// Ключи API для ad-hoc (dev) сборок; в подписанном релизе — Keychain.
+    public static let keysFileName = "keys.json"
 }

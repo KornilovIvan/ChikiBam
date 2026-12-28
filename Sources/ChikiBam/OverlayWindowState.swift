@@ -12,6 +12,8 @@ final class OverlayWindowState {
 
     /// Непрозрачность окна; применяется и сохраняется через `StealthController`.
     private(set) var opacity: Double = 1
+    /// Боковая панель чатов открыта (эталон: `localStorage.chatsOpen`).
+    private(set) var chatsOpen: Bool = true
 
     init(panel: OverlayPanel, store: WindowStateStore = WindowStateStore()) {
         self.panel = panel
@@ -25,6 +27,7 @@ final class OverlayWindowState {
 
         if let saved = store.load() {
             opacity = saved.opacity
+            chatsOpen = saved.chatsOpen
             let frame = OverlayGeometry.restoredFrame(saved.frame.rect, in: visibleFrames)
             panel.setFrame(frame, display: false)
         } else if let screen = Self.screenUnderCursor(screens) ?? screens.first {
@@ -60,6 +63,13 @@ final class OverlayWindowState {
         scheduleSave()
     }
 
+    /// Запомнить, свернут ли список чатов.
+    func setChatsOpen(_ open: Bool) {
+        guard open != chatsOpen else { return }
+        chatsOpen = open
+        scheduleSave()
+    }
+
     /// Перезаписать `window-state.json` с задержкой 500 мс (как в эталоне) — при перетаскивании/ресайзе/смене opacity.
     func scheduleSave() {
         saveTimer?.invalidate()
@@ -91,7 +101,7 @@ final class OverlayWindowState {
     }
 
     private func currentState() -> WindowState {
-        WindowState(frame: WindowFrame(panel.frame), opacity: opacity)
+        WindowState(frame: WindowFrame(panel.frame), opacity: opacity, chatsOpen: chatsOpen)
     }
 
     private static func screenUnderCursor(_ screens: [NSScreen]) -> NSScreen? {
