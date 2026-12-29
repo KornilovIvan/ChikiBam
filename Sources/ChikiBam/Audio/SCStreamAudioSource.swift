@@ -72,18 +72,7 @@ private final class SCStreamAudioHandler: NSObject, SCStreamOutput, @unchecked S
 
         if buffers.count >= 2 {
             // Non-interleaved: по буферу на канал → перемешиваем в scratch.
-            let channels = buffers.count
-            let frames = Int(buffers[0].mDataByteSize) / MemoryLayout<Float>.size
-            let framesToWrite = min(frames, scratchCapacity / channels)
-            guard framesToWrite > 0 else { return }
-            for channel in 0..<channels {
-                guard let data = buffers[channel].mData else { return }
-                let source = data.assumingMemoryBound(to: Float.self)
-                for frame in 0..<framesToWrite {
-                    scratch[frame * channels + channel] = source[frame]
-                }
-            }
-            ring.tryWrite(scratch, count: framesToWrite * channels)
+            writeNonInterleavedBuffers(buffers, scratch: scratch, scratchCapacity: scratchCapacity, ring: ring)
         } else if let data = buffers[0].mData, buffers[0].mDataByteSize > 0 {
             let samples = Int(buffers[0].mDataByteSize) / MemoryLayout<Float>.size
             ring.tryWrite(data.assumingMemoryBound(to: Float.self), count: samples)
@@ -94,19 +83,12 @@ private final class SCStreamAudioHandler: NSObject, SCStreamOutput, @unchecked S
 /// Фолбэк-источник системного звука через ScreenCaptureKit (audio-only).
 /// Требует разрешения Screen Recording (оно уже есть после онбординга).
 @MainActor
-final class SCStreamAudioSource: NSObject, AudioSource, SCStreamDelegate {
-    let sampleRate = 16000
-    private(set) var isRunning = false
-
+final class SCStreamAudioSource: TickedAudioSource, AudioSource, SCStreamDelegate {
     private let log: AppLog
     private let ring: AudioRingBuffer
     private let handler: SCStreamAudioHandler
 
     private var stream: SCStream?
-    private var resampler: AudioResampler?
-    private var timer: Timer?
-    private var onChunk: (@MainActor ([Int16]) -> Void)?
-    private var stereo: [Float] = []
 
     /// Время последнего аудио-колбэка SCK (heartbeat).
     var lastCallbackAt: Date? { handler.lastCallbackAt }
@@ -152,24 +134,10 @@ final class SCStreamAudioSource: NSObject, AudioSource, SCStreamDelegate {
         self.onChunk = onChunk
         isRunning = true
         log.write("scstream: started (audio-only)")
-
-        let timer = Timer(timeInterval: 0.05, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated {
-                self?.drainTick()
-            }
-        }
-        RunLoop.main.add(timer, forMode: .common)
-        self.timer = timer
+        startTicking()
     }
 
-    func stop() {
-        timer?.invalidate()
-        timer = nil
-        isRunning = false
-        onChunk = nil
-        resampler = nil
-        stereo.removeAll()
-
+    override func stopSource() {
         if let stream {
             self.stream = nil
             Task { try? await stream.stopCapture() }
@@ -177,15 +145,8 @@ final class SCStreamAudioSource: NSObject, AudioSource, SCStreamDelegate {
         log.write("scstream: stopped")
     }
 
-    private func drainTick() {
-        let drained = ring.drain(into: &stereo)
-        let mono: [Int16]
-        if drained > 0, let resampler {
-            mono = resampler.convert(interleaved: stereo)
-        } else {
-            mono = []
-        }
-        onChunk?(mono)
+    override func drainStereo(into buffer: inout [Float]) -> Int {
+        ring.drain(into: &buffer)
     }
 
     nonisolated func stream(_ stream: SCStream, didStopWithError error: Error) {

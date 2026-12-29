@@ -235,14 +235,4 @@ struct FileAudioSourceTests {
         #expect(FileAudioSource(wavData: makeWav(samples: [Int16](repeating: 0, count: 100), sampleRate: 48000)) == nil)
         #expect(FileAudioSource(wavData: Data()) == nil)
     }
-
-    @Test func rewindRestartsPlayback() throws {
-        let source = try #require(FileAudioSource(wavData: makeWav(samples: [Int16](repeating: 1, count: 800))))
-
-        _ = source.nextChunk()
-        #expect(source.nextChunk() == nil)
-
-        source.rewind()
-        #expect(source.nextChunk()?.count == 800)
-    }
 }

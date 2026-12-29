@@ -30,13 +30,7 @@ final class NewChatButton: NSButton {
 
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
-        for area in trackingAreas { removeTrackingArea(area) }
-        addTrackingArea(NSTrackingArea(
-            rect: .zero,
-            options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
-            owner: self,
-            userInfo: nil
-        ))
+        refreshHoverTracking()
     }
 
     override func mouseEntered(with event: NSEvent) {
@@ -317,13 +311,7 @@ final class ChatListCanvas: NSView {
 
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
-        for area in trackingAreas { removeTrackingArea(area) }
-        addTrackingArea(NSTrackingArea(
-            rect: .zero,
-            options: [.mouseMoved, .mouseEnteredAndExited, .activeAlways, .inVisibleRect],
-            owner: self,
-            userInfo: nil
-        ))
+        refreshHoverTracking(options: [.mouseMoved, .mouseEnteredAndExited, .activeAlways, .inVisibleRect])
     }
 
     override func mouseMoved(with event: NSEvent) {

@@ -4,21 +4,15 @@ import ChikiBamCore
 /// `AudioSource` поверх Core Audio tap: float32 stereo → 16 kHz mono Int16, чанки раз в 50 мс.
 /// Пустой чанк = тишина (tap не вызывает IOProc, когда никто не воспроизводит звук).
 @MainActor
-final class TapAudioSource: AudioSource {
-    let sampleRate = 16000
-    private(set) var isRunning = false
-
+final class TapAudioSource: TickedAudioSource, AudioSource {
     private let capture: TapAudioCapture
-    private var resampler: AudioResampler?
-    private var timer: Timer?
-    private var onChunk: (@MainActor ([Int16]) -> Void)?
-    private var stereo: [Float] = []
 
     /// Время последнего аппаратного колбэка IOProc (heartbeat).
     var lastCallbackAt: Date? { capture.lastCallbackAt }
 
     init(log: AppLog = .shared) {
         self.capture = TapAudioCapture(log: log)
+        super.init()
     }
 
     func start(onChunk: @escaping @MainActor ([Int16]) -> Void) async throws {
@@ -35,34 +29,14 @@ final class TapAudioSource: AudioSource {
         self.resampler = resampler
         self.onChunk = onChunk
         isRunning = true
-
-        let timer = Timer(timeInterval: 0.05, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated {
-                self?.drainTick()
-            }
-        }
-        RunLoop.main.add(timer, forMode: .common)
-        self.timer = timer
+        startTicking()
     }
 
-    func stop() {
-        timer?.invalidate()
-        timer = nil
-        isRunning = false
-        onChunk = nil
-        resampler = nil
-        stereo.removeAll()
+    override func stopSource() {
         capture.stop()
     }
 
-    private func drainTick() {
-        let drained = capture.drain(into: &stereo)
-        let mono: [Int16]
-        if drained > 0, let resampler {
-            mono = resampler.convert(interleaved: stereo)
-        } else {
-            mono = []
-        }
-        onChunk?(mono)
+    override func drainStereo(into buffer: inout [Float]) -> Int {
+        capture.drain(into: &buffer)
     }
 }

@@ -16,7 +16,6 @@ enum PanelTheme {
     struct Palette {
         // поверхности
         var background: NSColor
-        var surface: NSColor
         var surface2: NSColor
         var surface3: NSColor
         var sunken: NSColor
@@ -29,7 +28,6 @@ enum PanelTheme {
         var onFill: NSColor
         var accent: NSColor
         var accentHi: NSColor
-        var accentSoft: NSColor
         // сигналы
         var listen: NSColor
         var speech: NSColor
@@ -62,7 +60,6 @@ enum PanelTheme {
 
     static let darkPalette = Palette(
         background: rgb(0x080808, 0.94),
-        surface: NSColor(white: 1, alpha: 0.04),
         surface2: NSColor(white: 1, alpha: 0.07),
         surface3: NSColor(white: 1, alpha: 0.12),
         sunken: NSColor(white: 0, alpha: 0.45),
@@ -74,7 +71,6 @@ enum PanelTheme {
         onFill: rgb(0x111111),
         accent: rgb(0xf4f4f4),
         accentHi: rgb(0xe6e6e6),
-        accentSoft: NSColor(white: 1, alpha: 0.08),
         listen: rgb(0x2dd4bf),
         speech: rgb(0x4ade80),
         transcribe: rgb(0xc4a7ff),
@@ -97,7 +93,6 @@ enum PanelTheme {
     /// Светлая тема (эталон: `html[data-theme="light"]`).
     static let lightPalette = Palette(
         background: NSColor(white: 1, alpha: 0.96),
-        surface: NSColor(white: 0, alpha: 0.03),
         surface2: NSColor(white: 0, alpha: 0.05),
         surface3: NSColor(white: 0, alpha: 0.08),
         sunken: NSColor(white: 0, alpha: 0.04),
@@ -109,7 +104,6 @@ enum PanelTheme {
         onFill: rgb(0xffffff),
         accent: rgb(0x111111),
         accentHi: rgb(0x2a2a2a),
-        accentSoft: NSColor(white: 0, alpha: 0.05),
         // сигнальные цвета в светлой теме те же
         listen: rgb(0x2dd4bf),
         speech: rgb(0x4ade80),
@@ -148,7 +142,6 @@ enum PanelTheme {
     // MARK: - Поверхности
 
     static var background: NSColor { palette.background }
-    static var surface: NSColor { palette.surface }
     static var surface2: NSColor { palette.surface2 }
     static var surface3: NSColor { palette.surface3 }
     static var sunken: NSColor { palette.sunken }
@@ -163,7 +156,6 @@ enum PanelTheme {
     static var onFill: NSColor { palette.onFill }
     static var accent: NSColor { palette.accent }
     static var accentHi: NSColor { palette.accentHi }
-    static var accentSoft: NSColor { palette.accentSoft }
 
     // MARK: - Сигнальные цвета
 

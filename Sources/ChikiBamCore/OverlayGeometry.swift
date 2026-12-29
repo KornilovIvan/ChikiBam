@@ -4,7 +4,7 @@ import CoreGraphics
 /// Система координат AppKit: начало — левый нижний угол, `visibleFrame` уже исключает меню-бар и Dock.
 public enum OverlayGeometry {
     public static let defaultSize = CGSize(width: 780, height: 460)
-    public static let minSize = CGSize(width: 240, height: 160)
+    public static let minSize = CGSize(width: 300, height: 160)
     public static let rightMargin: CGFloat = 20
     public static let topMargin: CGFloat = 40
 
@@ -21,7 +21,8 @@ public enum OverlayGeometry {
         return clamped(frame, to: visibleFrame)
     }
 
-    /// Размер с учётом минимума (240×160), но не больше доступной области.
+    /// Размер с учётом минимума (300×160 — ширина нужна, чтобы в шапку
+    /// поместились системные кнопки окна), но не больше доступной области.
     public static func clampedSize(_ size: CGSize, to bounds: CGSize) -> CGSize {
         let minWidth = min(minSize.width, bounds.width)
         let minHeight = min(minSize.height, bounds.height)

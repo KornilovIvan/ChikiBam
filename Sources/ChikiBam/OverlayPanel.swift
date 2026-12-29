@@ -16,7 +16,10 @@ final class OverlayPanel: NSPanel {
     init() {
         super.init(
             contentRect: NSRect(origin: .zero, size: OverlayGeometry.defaultSize),
-            styleMask: [.borderless, .nonactivatingPanel, .resizable],
+            styleMask: [
+                .titled, .closable, .miniaturizable, .resizable,
+                .nonactivatingPanel, .fullSizeContentView
+            ],
             backing: .buffered,
             defer: false
         )
@@ -27,6 +30,15 @@ final class OverlayPanel: NSPanel {
     }
 
     private func configure() {
+        // Заголовок не рисуем: окно остаётся оверлеем, а в левом верхнем углу
+        // видны системные кнопки (красная прячет панель, зелёная — zoom).
+        // Жёлтую прячем: приложению без Dock-иконки сворачиваться некуда.
+        titleVisibility = .hidden
+        titlebarAppearsTransparent = true
+        title = ""
+        titlebarSeparatorStyle = .none
+        standardWindowButton(.miniaturizeButton)?.isHidden = true
+
         isFloatingPanel = true
         becomesKeyOnlyIfNeeded = false
         hidesOnDeactivate = false
@@ -55,11 +67,6 @@ final class OverlayPanel: NSPanel {
         sharingType = .none
     }
 
-    /// Сменить уровень окна с повторным применением защиты.
-    func setOverlayLevel(_ level: NSWindow.Level) {
-        pinOverlay(level: level)
-    }
-
     /// Показать панель, не активируя приложение и не забирая фокус (аналог Electron `showInactive`).
     func show() {
         pinOverlay()
@@ -78,5 +85,11 @@ final class OverlayPanel: NSPanel {
 
     func hide() {
         orderOut(nil)
+    }
+
+    /// Красная кнопка не закрывает окно (приложение живёт без Dock-иконки,
+    /// панель — его единственное окно), а прячет её; вернуть — хоткей ⌃⌥Space.
+    override func performClose(_ sender: Any?) {
+        hide()
     }
 }

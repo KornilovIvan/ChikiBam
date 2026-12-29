@@ -38,11 +38,6 @@ public final class FileAudioSource: AudioSource {
         return chunk
     }
 
-    /// Перемотка в начало.
-    public func rewind() {
-        offset = 0
-    }
-
     public func start(onChunk: @escaping @MainActor ([Int16]) -> Void) async throws {
         guard !isRunning else { return }
         self.onChunk = onChunk

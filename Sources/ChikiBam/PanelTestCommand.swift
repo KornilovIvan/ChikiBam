@@ -10,36 +10,12 @@ enum PanelTestCommand {
         guard arguments.contains("--panel-test") else { return nil }
 
         let size = parseSize(arguments) ?? OverlayGeometry.defaultSize
-        let pngBase = value(after: "--png", in: arguments)
+        let pngBase = testArgument("--png", in: arguments)
 
-        let app = NSApplication.shared
-        app.setActivationPolicy(.accessory)
+        let (root, window) = TestWindow.make(size: size)
 
-        let root = PanelRootView(frame: NSRect(origin: .zero, size: size))
-        root.autoresizingMask = [.width, .height]
-        let window = NSWindow(
-            contentRect: NSRect(origin: .zero, size: size),
-            styleMask: [.borderless],
-            backing: .buffered,
-            defer: false
-        )
-        window.isOpaque = false
-        window.backgroundColor = .clear
-        window.hasShadow = false
-        window.contentView = root
-        window.setFrameOrigin(NSPoint(x: 80, y: 80))
-        window.orderFrontRegardless()
-        root.layoutSubtreeIfNeeded()
-        window.displayIfNeeded()
-
-        var failures = 0
-
-        func check(_ condition: Bool, _ message: String) {
-            if !condition {
-                failures += 1
-                print("panel-test: FAIL \(message)")
-            }
-        }
+        let checks = TestChecks("panel")
+        let check = checks.check
 
         func apply(
             name: String,
@@ -63,11 +39,10 @@ enum PanelTestCommand {
             window.displayIfNeeded()
             dump(root, name)
             if savePNG, let pngBase {
-                if let file = writePNG(root, base: pngBase, name: name) {
+                if let file = writeTestPNG(root, base: pngBase, name: name) {
                     print("panel-test: png \(file.path)")
                 } else {
-                    print("panel-test: FAIL png \(name)")
-                    failures += 1
+                    checks.fail("png \(name)")
                 }
             }
         }
@@ -91,7 +66,7 @@ enum PanelTestCommand {
             savePNG: true
         )
         check(root.header.displayedLabel == "Listening · hearing speech", "live label")
-        check(root.header.displayedSub == "Interviewer · \(MicStatus.liveKey) to stop", "live sub")
+        check(root.header.displayedSub.isEmpty, "live sub empty")
         check(root.header.displayedTime == "1:05", "live time")
         check(root.inputBar.liveButton.title == "◉ Stop", "live button title")
         check(root.inputBar.sendButton.isEnabled, "live send enabled")
@@ -144,7 +119,7 @@ enum PanelTestCommand {
         let headerFrame = root.header.convert(root.header.bounds, to: root)
         let liveFrame = root.inputBar.liveButton.convert(root.inputBar.liveButton.bounds, to: root)
         let sendFrame = root.inputBar.sendButton.convert(root.inputBar.sendButton.bounds, to: root)
-        print("panel-test: min live=\(rectString(liveFrame)) send=\(rectString(sendFrame))")
+        print("panel-test: min live=\(testRectString(liveFrame)) send=\(testRectString(sendFrame))")
         check(Int(root.bounds.width) == Int(OverlayGeometry.minSize.width), "min window width")
         check(Int(root.bounds.height) == Int(OverlayGeometry.minSize.height), "min window height")
         check(headerFrame.width == OverlayGeometry.minSize.width, "min header width")
@@ -169,7 +144,7 @@ enum PanelTestCommand {
         root.layoutSubtreeIfNeeded()
         let sidebarFrame = root.sidebar.convert(root.sidebar.bounds, to: root)
         let contentFrame = root.content.convert(root.content.bounds, to: root)
-        print("panel-test: sidebar=\(rectString(sidebarFrame)) content=\(rectString(contentFrame))")
+        print("panel-test: sidebar=\(testRectString(sidebarFrame)) content=\(testRectString(contentFrame))")
         check(sidebarFrame.width == PanelTheme.sidebarWidth, "sidebar width")
         check(contentFrame.minX == PanelTheme.sidebarWidth, "content shifted by sidebar")
         root.setSidebarVisible(false)
@@ -222,8 +197,36 @@ enum PanelTestCommand {
         check(!unhandled, "other keys pass through")
 
         window.orderOut(nil)
-        print("panel-test: failures=\(failures)")
-        return failures == 0 ? 0 : 1
+
+        // 9. Окно-оверлей: системные кнопки. Красная прячет панель, зелёная —
+        //    zoom, жёлтая скрыта (приложению без Dock-иконки сворачиваться некуда).
+        let panel = OverlayPanel()
+        let panelRoot = PanelRootView(frame: NSRect(origin: .zero, size: size))
+        panelRoot.autoresizingMask = [.width, .height]
+        panel.contentView = panelRoot
+        panel.setFrameOrigin(NSPoint(x: 80, y: 80))
+        panel.show()
+        panelRoot.layoutSubtreeIfNeeded()
+        check(panel.styleMask.contains(.titled), "panel titled")
+        check(panel.titleVisibility == .hidden, "panel title hidden")
+        let closeButton = panel.standardWindowButton(.closeButton)
+        let miniButton = panel.standardWindowButton(.miniaturizeButton)
+        let zoomButton = panel.standardWindowButton(.zoomButton)
+        check(closeButton != nil, "panel close button")
+        check(miniButton?.isHidden == true, "panel miniaturize hidden")
+        check(zoomButton != nil, "panel zoom button")
+        check(panel.isVisible, "panel visible before close")
+        print("panel-test: buttons right edge=\(testRectString(zoomButton?.convert(zoomButton?.bounds ?? .zero, to: nil) ?? .zero))")
+        if let zoomButton {
+            let before = panel.frame
+            zoomButton.performClick(nil)
+            check(panel.frame != before, "panel zoom changes frame")
+        }
+        closeButton?.performClick(nil)
+        check(!panel.isVisible, "panel hidden after close button")
+        panel.orderOut(nil)
+
+        return checks.finish()
     }
 
     // MARK: - Вспомогательное
@@ -235,7 +238,7 @@ enum PanelTestCommand {
         let bar = root.inputBar.convert(root.inputBar.bounds, to: root)
         print(
             "panel-test: \(name) root=\(Int(size.width))x\(Int(size.height))"
-                + " header=\(rectString(header)) content=\(rectString(content)) inputBar=\(rectString(bar))"
+                + " header=\(testRectString(header)) content=\(testRectString(content)) inputBar=\(testRectString(bar))"
         )
         print(
             "panel-test:   label=\"\(root.header.displayedLabel)\""
@@ -247,7 +250,7 @@ enum PanelTestCommand {
         )
     }
 
-    private static func rectString(_ rect: NSRect) -> String {
+    private static func testRectString(_ rect: NSRect) -> String {
         let x = Int(rect.origin.x.rounded())
         let y = Int(rect.origin.y.rounded())
         let width = Int(rect.size.width.rounded())
@@ -255,7 +258,7 @@ enum PanelTestCommand {
         return "\(x),\(y),\(width)x\(height)"
     }
 
-    private static func writePNG(_ view: NSView, base: String, name: String) -> URL? {
+    private static func writeTestPNG(_ view: NSView, base: String, name: String) -> URL? {
         guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return nil }
         view.cacheDisplay(in: view.bounds, to: rep)
         guard let data = rep.representation(using: .png, properties: [:]) else { return nil }
@@ -274,7 +277,7 @@ enum PanelTestCommand {
     }
 
     private static func parseSize(_ arguments: [String]) -> CGSize? {
-        guard let raw = value(after: "--size", in: arguments) else { return nil }
+        guard let raw = testArgument("--size", in: arguments) else { return nil }
         let parts = raw.lowercased().split(separator: "x")
         guard parts.count == 2, let width = Double(parts[0]), let height = Double(parts[1]) else { return nil }
         return CGSize(width: width, height: height)

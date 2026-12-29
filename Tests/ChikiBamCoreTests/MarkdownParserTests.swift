@@ -45,11 +45,6 @@ struct MarkdownParserTests {
             .text(")"),
         ])
         #expect(tokens.plainText == "click)")
-        #expect(MarkdownParser.safeLinkURL("javascript:alert(1)") == nil)
-        #expect(MarkdownParser.safeLinkURL("https://example.com/a?b=1")?.absoluteString == "https://example.com/a?b=1")
-        #expect(MarkdownParser.safeLinkURL("mailto:me@example.com") != nil)
-        #expect(MarkdownParser.safeLinkURL("file:///etc/passwd") == nil)
-        #expect(MarkdownParser.safeLinkURL("not a url") == nil)
     }
 
     @Test("Незакрытый фенс — всё равно код (стрим)")

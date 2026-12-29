@@ -81,9 +81,9 @@ struct MarkdownStyler {
         return out
     }
 
-    /// Ответ (`A:`): Markdown talk-части + чипы «Solution» / «Copy» / «Answer».
+    /// Ответ (`A:`): Markdown talk-части + чипы «Solution» / «Answer».
     private func botMessage(_ block: ConversationBlock) -> NSMutableAttributedString {
-        guard case .bot(_, let raw, let state, _) = block else { return NSMutableAttributedString() }
+        guard case .bot(_, let raw, _, _) = block else { return NSMutableAttributedString() }
         let size = style.fontSize * 1.02
         let out = NSMutableAttributedString()
         let parts = AnswerSplit.split(raw)
@@ -124,7 +124,7 @@ struct MarkdownStyler {
             out.append(body)
         }
 
-        // Нижняя строка: «Solution» (если есть решение), затем «Copy» или пометка обрыва + «Answer».
+        // Нижняя строка: «Solution» (если есть решение) и «Answer» у оборванного ответа.
         let actions = NSMutableAttributedString()
         let actionParagraph = paragraph(before: 7, after: 0, head: 0, lineHeight: 1.3)
         let gap = NSAttributedString(string: "  ", attributes: [
@@ -143,9 +143,6 @@ struct MarkdownStyler {
             ]))
             actions.append(gap)
             actions.append(chip("Answer", action: retry, paragraph: actionParagraph))
-        } else if state == .done, let copyText = block.copyText, !copyText.isEmpty {
-            if actions.length > 0 { actions.append(gap) }
-            actions.append(chip("Copy", action: .copy(text: copyText), paragraph: actionParagraph))
         }
         if actions.length > 0 {
             actions.append(NSAttributedString(string: "\n", attributes: [

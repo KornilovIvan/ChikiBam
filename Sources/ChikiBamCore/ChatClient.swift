@@ -47,7 +47,6 @@ public enum ChatStreamEvent: Equatable, Sendable {
 
 /// Учёт активности стрима для watchdog.
 actor StreamActivity {
-    private let clock = ContinuousClock()
     private var startedAt: ContinuousClock.Instant
     private var lastAt: ContinuousClock.Instant
     private var sawFirstByte = false

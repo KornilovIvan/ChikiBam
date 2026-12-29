@@ -176,18 +176,7 @@ final class TapAudioCapture {
         let nonInterleaved = (format.mFormatFlags & UInt32(kAudioFormatFlagIsNonInterleaved)) != 0
         if nonInterleaved, buffers.count >= 2 {
             // По буферу на канал → перемешиваем в scratch (preallocated).
-            let channels = buffers.count
-            let frames = Int(buffers[0].mDataByteSize) / MemoryLayout<Float>.size
-            let framesToWrite = min(frames, scratchCapacity / channels)
-            guard framesToWrite > 0 else { return }
-            for channel in 0..<channels {
-                guard let data = buffers[channel].mData else { return }
-                let source = data.assumingMemoryBound(to: Float.self)
-                for frame in 0..<framesToWrite {
-                    scratch[frame * channels + channel] = source[frame]
-                }
-            }
-            ring.tryWrite(scratch, count: framesToWrite * channels)
+            writeNonInterleavedBuffers(buffers, scratch: scratch, scratchCapacity: scratchCapacity, ring: ring)
         } else {
             for buffer in buffers {
                 guard let data = buffer.mData, buffer.mDataByteSize > 0 else { continue }

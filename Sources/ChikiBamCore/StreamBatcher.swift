@@ -14,8 +14,6 @@ public struct StreamBatcher: Equatable, Sendable {
         self.interval = interval
     }
 
-    public var hasPending: Bool { !pending.isEmpty }
-
     /// Добавить порцию текста; вернёт текст для отрисовки, если пора флашить.
     public mutating func push(_ delta: String, now: Double) -> String? {
         pending += delta
@@ -33,13 +31,6 @@ public struct StreamBatcher: Equatable, Sendable {
     public mutating func flush() -> String? {
         guard !pending.isEmpty else { return nil }
         return takePending(now: nil)
-    }
-
-    /// Сколько ждать до следующего флаша (для таймера в UI-слое).
-    public func delayUntilNextFlush(now: Double) -> Double {
-        guard !pending.isEmpty else { return interval }
-        guard let lastFlush else { return 0 }
-        return max(0, interval - (now - lastFlush))
     }
 
     /// Новый стрим: забыть накопленное и время прошлого флаша.

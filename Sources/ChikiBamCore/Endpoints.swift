@@ -76,11 +76,6 @@ public enum Endpoints {
         }
     }
 
-    /// Есть ли хоть один ключ (текст или речь).
-    public static func hasAnyAPIKey(_ settings: AppSettings) -> Bool {
-        !settings.textApiKey.trimmed.isEmpty || !settings.speechApiKey.trimmed.isEmpty
-    }
-
     /// Заполняет пустые каналы общим base URL и ключом (миграция старых настроек).
     public static func fillEmptyChannels(
         _ settings: AppSettings,

@@ -5,10 +5,7 @@ import Testing
 @Suite("EasySobesImporter")
 struct EasySobesImporterTests {
 
-    private func makeTempDir(_ tag: String) -> URL {
-        FileManager.default.temporaryDirectory
-            .appendingPathComponent("chikibam-import-\(tag)-\(UUID().uuidString)", isDirectory: true)
-    }
+    private func makeTempDir(_ tag: String) -> URL { makeTempDirectory("import-\(tag)") }
 
     private func write(_ object: Any, to url: URL) throws {
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)

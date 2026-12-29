@@ -35,9 +35,4 @@ public struct AutoscrollPolicy: Equatable, Sendable {
     public mutating func reset() {
         isStuck = true
     }
-
-    /// Принудительно отлипнуть (например, при открытии старого чата).
-    public mutating func unstick() {
-        isStuck = false
-    }
 }

@@ -6,9 +6,7 @@ import Testing
 struct InstanceLockTests {
 
     private func makeTempLockURL() throws -> (URL, URL) {
-        let dir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("chikibam-lock-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let dir = try makeCreatedTempDirectory("lock")
         return (dir, dir.appendingPathComponent("instance.lock"))
     }
 

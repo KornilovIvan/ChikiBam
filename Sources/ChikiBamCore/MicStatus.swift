@@ -49,7 +49,7 @@ public struct MicState: Equatable, Sendable {
 }
 
 /// Тексты, цвета и правила индикаторов шапки (порт `micTexts`/`renderMic` из
-/// `renderer.js`). Горячие клавиши в подписях берутся из `HotkeyDefaults`.
+/// `renderer.js`).
 public enum MicStatus {
     public static let barCount = 7
     /// Высоты полосок метра (эталон: 6/10/14/18/14/10/6).
@@ -58,14 +58,6 @@ public enum MicStatus {
     public static let meterIdleAlpha: Double = 0.35
     /// Через сколько гаснет обычное уведомление в подписи (эталон: 4.5 с).
     public static let noticeSeconds: Double = 4.5
-
-    public static var liveKey: String {
-        HotkeyDefaults.bindings[.live]?.displayString ?? "⌃⌥L"
-    }
-
-    public static var recordKey: String {
-        HotkeyDefaults.bindings[.recordNow]?.displayString ?? "⌃⌥R"
-    }
 
     /// Лог-кривая RMS → 0…1 для метра (эталон: `meterLevel`).
     public static func meterLevel(rms: Float) -> Double {
@@ -93,18 +85,16 @@ public enum MicStatus {
     }
 
     /// Подпись под основной (`mic-sub`), когда уведомления нет.
+    /// Подсказок по клавишам здесь нет: в покое, Live и записи строка пустая
+    /// (клавиши показаны в подсказке на пустом экране), остаются только статусы.
     public static func sub(for state: MicState) -> String {
         switch state.mode {
         case .starting:
             return "Opening system audio"
-        case .recording:
-            return "Interviewer · press \(recordKey) to stop and answer"
-        case .live:
-            return "Interviewer · \(liveKey) to stop"
+        case .recording, .live:
+            return ""
         case .off:
-            return state.phase == .transcribing
-                ? "Turning speech into text"
-                : "\(liveKey) live listen · \(recordKey) record"
+            return state.phase == .transcribing ? "Turning speech into text" : ""
         }
     }
 

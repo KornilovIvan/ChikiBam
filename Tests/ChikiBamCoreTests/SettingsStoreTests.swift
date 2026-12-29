@@ -161,10 +161,7 @@ struct SettingsMigrationTests {
 @Suite("SettingsStore")
 struct SettingsStoreTests {
 
-    private func tempDir() -> URL {
-        FileManager.default.temporaryDirectory
-            .appendingPathComponent("chikibam-settings-\(UUID().uuidString)", isDirectory: true)
-    }
+    private func tempDir() -> URL { makeTempDirectory("settings") }
 
     @Test("Запись/чтение: ключи в Keychain, в файле их нет")
     func roundTrip() throws {

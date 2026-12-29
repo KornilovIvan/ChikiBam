@@ -88,10 +88,8 @@ struct ChatRequestTests {
         #expect(ChatRequest.describeKeyFail(status: 500, body: "") == "Server said 500")
     }
 
-    @Test("Чтение вопроса и ответа гейта")
-    func askAndGateReply() {
-        #expect(ChatRequest.readAsk("hi") == "hi")
-        #expect(ChatRequest.readAsk(nil) == "")
+    @Test("Ответ гейта: первое слово ANSWER/WAIT/SKIP")
+    func gateReply() {
         #expect(ChatRequest.parseGateReply("ANSWER") == .answer)
         #expect(ChatRequest.parseGateReply("I think WAIT now") == .wait)
         #expect(ChatRequest.parseGateReply("maybe SKIP that") == .skip)

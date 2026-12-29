@@ -39,7 +39,6 @@ struct TranscriptModelTests {
         }
         #expect(started.state == .streaming)
         #expect(started.raw.isEmpty)
-        #expect(started.displayText == "")
         #expect(started.question == "What is TCP?")
 
         #expect(model.delta(id: 1, text: "TCP is ") == true)
@@ -52,7 +51,6 @@ struct TranscriptModelTests {
             return
         }
         #expect(streaming.raw == "TCP is a protocol.")
-        #expect(streaming.displayText == "TCP is a protocol.")
         #expect(streaming.state == .streaming)
 
         let append = model.completed(id: 1)
@@ -101,18 +99,17 @@ struct TranscriptModelTests {
         let answer = model.botAnswer(id: 1)
         #expect(answer?.say == "План: проверяем входы.")
         #expect(answer?.solution == "func f() {}")
-        #expect(answer?.displayText == "План: проверяем входы.")
         #expect(model.lastSolution == "func f() {}")
     }
 
-    @Test("Только решение: displayText — заглушка эталона")
-    func solutionOnlyPlaceholder() {
+    @Test("Только решение: say пустой, решение на месте")
+    func solutionOnly() {
         var model = TranscriptModel()
         model.answerStarted(id: 1, question: "Q")
         model.delta(id: 1, text: "<<<SOLUTION>>>\ncode()")
         let answer = model.botAnswer(id: 1)
         #expect(answer?.say == "")
-        #expect(answer?.displayText == TranscriptModel.solutionPlaceholder)
+        #expect(answer?.solution == "code()")
         #expect(model.lastSolution == "code()")
     }
 
@@ -235,7 +232,7 @@ struct TranscriptModelTests {
         #expect(first.id < 0)
         #expect(first.question == "")
         #expect(first.retryable == false)
-        #expect(first.displayText == "TCP — протокол.")
+        #expect(first.raw == "TCP — протокол.")
         #expect(first.solution == "")
 
         guard case .bot(let second) = model.items[3] else {
@@ -259,7 +256,6 @@ struct TranscriptModelTests {
         model.load(chat: chat)
         #expect(model.items.count == 1)
         #expect(model.currentStatus == nil)
-        #expect(model.heldText == nil)
 
         chat.messages = [ChatMessage(kind: .bot, text: "<<<SOLUTION>>>\nonly code")]
         model.load(chat: chat)
@@ -267,7 +263,7 @@ struct TranscriptModelTests {
             Issue.record("expected bot")
             return
         }
-        #expect(answer.displayText == TranscriptModel.solutionPlaceholder)
+        #expect(answer.say == "")
         #expect(model.lastSolution == "only code")
     }
 
@@ -278,15 +274,13 @@ struct TranscriptModelTests {
         var model = TranscriptModel()
         model.ask("Что такое mutex?", kind: .live)
         model.hold("So walk me through")
-        #expect(model.heldText == "So walk me through")
         #expect(model.items.last == .held(text: "So walk me through"))
 
         model.hold("So walk me through a time you")
-        #expect(model.heldText == "So walk me through a time you")
+        #expect(model.items.last == .held(text: "So walk me through a time you"))
         #expect(model.items.filter { if case .held = $0 { return true }; return false }.count == 1)
 
         model.clearHeld()
-        #expect(model.heldText == nil)
         model.clearHeld()   // повторно — не ошибка
         #expect(model.items == [.user(text: "Что такое mutex?", kind: .live)])
     }

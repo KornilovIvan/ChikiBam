@@ -134,13 +134,6 @@ public enum MarkdownParser {
         return result
     }
 
-    /// Безопасная схема ссылки для `NSWorkspace.open` (http/https/mailto).
-    public static func safeLinkURL(_ raw: String) -> URL? {
-        guard let url = URL(string: raw.trimmed), let scheme = url.scheme?.lowercased() else { return nil }
-        guard ["http", "https", "mailto"].contains(scheme) else { return nil }
-        return url
-    }
-
     private static func replaceCodeSpans(_ text: String, into codes: inout [String]) -> String {
         let ns = text as NSString
         let matches = codeSpan.matches(in: text, options: [], range: NSRange(location: 0, length: ns.length))

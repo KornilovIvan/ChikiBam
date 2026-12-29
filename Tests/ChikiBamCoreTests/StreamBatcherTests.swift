@@ -10,7 +10,7 @@ struct StreamBatcherTests {
         var batcher = StreamBatcher()
         #expect(batcher.interval == 0.08)
         #expect(batcher.push("Hel", now: 1000) == "Hel")
-        #expect(batcher.hasPending == false)
+        #expect(batcher.flush() == nil)
     }
 
     @Test("Дельты внутри 80 мс накапливаются и флашатся пачкой")
@@ -19,10 +19,8 @@ struct StreamBatcherTests {
         #expect(batcher.push("A", now: 0) == "A")
         #expect(batcher.push("B", now: 0.03) == nil)
         #expect(batcher.push("C", now: 0.06) == nil)
-        #expect(batcher.hasPending == true)
         #expect(batcher.flushIfDue(now: 0.079) == nil)
         #expect(batcher.flushIfDue(now: 0.08) == "BC")
-        #expect(batcher.hasPending == false)
         #expect(batcher.flushIfDue(now: 0.1) == nil)
     }
 
@@ -43,20 +41,6 @@ struct StreamBatcherTests {
         #expect(batcher.push("B", now: 0.01) == nil)
         #expect(batcher.flush() == "B")
         #expect(batcher.flush() == nil)
-        #expect(batcher.hasPending == false)
-    }
-
-    @Test("delayUntilNextFlush подсказывает таймеру, сколько ждать")
-    func delayHint() {
-        var batcher = StreamBatcher()
-        #expect(batcher.delayUntilNextFlush(now: 0) == 0.08)   // нечего флашить
-
-        #expect(batcher.push("A", now: 10) == "A")
-        #expect(batcher.delayUntilNextFlush(now: 10) == 0.08)
-        #expect(batcher.push("B", now: 10.02) == nil)
-        let wait = batcher.delayUntilNextFlush(now: 10.02)
-        #expect(abs(wait - 0.06) < 0.0001)
-        #expect(batcher.delayUntilNextFlush(now: 10.2) == 0)
     }
 
     @Test("reset забывает накопленное и время прошлого флаша")
@@ -65,7 +49,6 @@ struct StreamBatcherTests {
         #expect(batcher.push("A", now: 0) == "A")
         #expect(batcher.push("B", now: 0.01) == nil)
         batcher.reset()
-        #expect(batcher.hasPending == false)
         #expect(batcher.flush() == nil)
         // После сброса первый флаш снова мгновенный.
         #expect(batcher.push("C", now: 0.02) == "C")
@@ -137,16 +120,13 @@ struct AutoscrollPolicyTests {
         #expect(policy.shouldPin(contentHeight: 1100, viewportHeight: 300, offsetY: 690) == true)
     }
 
-    @Test("reset возвращает прилипание, unstick снимает")
-    func resetAndUnstick() {
+    @Test("reset возвращает прилипание")
+    func resetResticks() {
         var policy = AutoscrollPolicy()
         policy.userScrolled(contentHeight: 1000, viewportHeight: 300, offsetY: 0)
         #expect(policy.isStuck == false)
         policy.reset()
         #expect(policy.isStuck == true)
-        policy.unstick()
-        #expect(policy.isStuck == false)
-        #expect(policy.shouldPin(contentHeight: 2000, viewportHeight: 300, offsetY: 0) == false)
     }
 
     @Test("distanceFromBottom не уходит в минус при перескролле")

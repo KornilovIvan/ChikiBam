@@ -75,15 +75,6 @@ struct EndpointsTests {
         #expect(Endpoints.contextLimit(40_000) == 40_000)
     }
 
-    @Test("hasAnyAPIKey смотрит на ключ речи или текста")
-    func hasAnyAPIKey() {
-        let empty = AppSettings(speechApiKey: "", textApiKey: "", visionApiKey: "")
-        #expect(Endpoints.hasAnyAPIKey(empty) == false)
-        #expect(Endpoints.hasAnyAPIKey(AppSettings(textApiKey: "sk-1")) == true)
-        #expect(Endpoints.hasAnyAPIKey(AppSettings(speechApiKey: "sk-2")) == true)
-        #expect(Endpoints.hasAnyAPIKey(AppSettings(textApiKey: "  ")) == false)
-    }
-
     @Test("endpoint() обрезает хвостовой слэш и читает свой канал")
     func endpointPerKind() {
         let settings = AppSettings(

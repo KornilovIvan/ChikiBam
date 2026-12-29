@@ -47,6 +47,19 @@ final class LiveEventBox: @unchecked Sendable {
         }
     }
 
+    /// Идёт ли сейчас распознавание (по последнему событию `.transcribing`).
+    var isTranscribing: Bool {
+        for event in events.reversed() {
+            if case .transcribing(let value) = event { return value }
+        }
+        return false
+    }
+
+    /// Сколько сегментов выбросила переполненная очередь.
+    var overflowDrops: Int {
+        diags.filter { $0 == "queue overflow, dropped oldest segment" }.count
+    }
+
     func firstAnswerDone() -> (id: Int, question: String, text: String, parts: AnswerSplit.Parts)? {
         for event in events {
             if case .answerDone(let id, let question, let text, let parts) = event {
@@ -515,7 +528,7 @@ struct LiveEngineTests {
         // Прошло больше 5 с, но идёт обработка следующего сегмента.
         clock.advance(10)
         engine.enqueue(wav: Data([2]))
-        await eventually { engine.isProcessing && engine.isTranscribing }
+        await eventually { engine.isProcessing && events.isTranscribing }
         engine.tick(anyVoice: false)
         #expect(engine.heldQuestion == "So walk me through")
 
@@ -580,17 +593,17 @@ struct LiveEngineTests {
         engine.onEvent = { events.add($0) }
 
         engine.enqueue(wav: Data([1]))
-        await eventually { engine.isTranscribing }
+        await eventually { events.isTranscribing }
         for _ in 0..<41 {
             engine.enqueue(wav: Data([2]))
         }
-        await eventually { engine.queueCount == 40 }
-        #expect(engine.queueCount == 40)
-        #expect(events.diags.contains("queue overflow, dropped oldest segment"))
+        // 41 сегмент при лимите 40 → выброшен ровно один самый старый.
+        await eventually { events.overflowDrops == 1 }
+        #expect(events.overflowDrops == 1)
 
         await suspender.resume()
         await eventually { !engine.isProcessing }
-        #expect(engine.queueCount == 0)
+        #expect(counter.calls == 41)   // первый + 40 из очереди, без потерь
     }
 
     // MARK: - Память и суммаризация
@@ -728,8 +741,10 @@ struct LiveEngineTests {
     @Test("stop() очищает очередь и снимает флаги")
     func stopClearsWork() async {
         let suspender = Suspender()
+        let counter = LockedCounter()
         let engine = LiveEngine(dependencies: LiveDependencies(
             transcribe: { _ in
+                _ = counter.next()
                 await suspender.wait()
                 return "Q"
             },
@@ -742,11 +757,11 @@ struct LiveEngineTests {
         ))
         engine.enqueue(wav: Data([1]))
         engine.enqueue(wav: Data([2]))
-        await eventually { engine.isTranscribing }
+        await eventually { counter.calls == 1 }
         engine.stop()
-        #expect(engine.queueCount == 0)
         #expect(!engine.isProcessing)
         await suspender.resume()
+        #expect(counter.calls == 1)   // очередь очищена: второй сегмент не взят
     }
 }
 
@@ -759,6 +774,13 @@ final class LockedCounter: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         value += 1
+        return value
+    }
+
+    /// Сколько раз уже вызвали.
+    var calls: Int {
+        lock.lock()
+        defer { lock.unlock() }
         return value
     }
 }

@@ -43,9 +43,6 @@ struct SettingsFormTests {
         #expect(form.contextLimit == "40000")
         #expect(form.theme == "light")
         #expect(form.fontSize == 22)
-        #expect(form.fontSizeLabel == "22px")
-        #expect(form.themeLabel == "White")
-        #expect(form.languageLabel == "Russian (русский)")
     }
 
     // MARK: - Размер шрифта
@@ -170,10 +167,6 @@ struct SettingsFormTests {
         form.theme = "nonsense"
         form.language = "hinglish"
         #expect(form.normalizedTheme == "dark")
-        #expect(form.themeLabel == "Black")
-        #expect(form.languageLabel == "Hinglish (Hindi + English mix)")
-        form.fontSize = 3
-        #expect(form.fontSizeLabel == "10px")
     }
 }
 
@@ -181,8 +174,7 @@ struct SettingsFormTests {
 @MainActor
 struct SettingsStoreAppearanceTests {
     private func makeStore() -> (SettingsStore, MemoryAPIKeyStore, URL) {
-        let dir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("settings-appearance-\(UUID().uuidString)", isDirectory: true)
+        let dir = makeTempDirectory("settings-appearance")
         let url = dir.appendingPathComponent("settings.json")
         let keys = MemoryAPIKeyStore(keys: APIKeys(speech: "sk-1", text: "gsk-2", vision: "gsk-3"))
         return (SettingsStore(fileURL: url, keyStore: keys), keys, url)

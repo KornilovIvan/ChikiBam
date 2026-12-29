@@ -38,7 +38,6 @@ final class InputBarView: NSView, NSTextFieldDelegate {
     var onQuestions: (() -> Void)?
     var onTextChange: (() -> Void)?
 
-    private let separator = NSView()
     private let fieldBox = NSView()
     private let field = InputField()
     private var compact = false
@@ -84,7 +83,6 @@ final class InputBarView: NSView, NSTextFieldDelegate {
 
     /// Перечитать цвета текущей темы.
     func applyTheme() {
-        separator.layer?.backgroundColor = PanelTheme.line.cgColor
         fieldBox.layer?.backgroundColor = PanelTheme.sunken.cgColor
         fieldBox.layer?.borderColor = (isFieldFocused ? PanelTheme.accent : PanelTheme.line).cgColor
         field.textColor = PanelTheme.text
@@ -103,11 +101,6 @@ final class InputBarView: NSView, NSTextFieldDelegate {
     // MARK: - Разметка
 
     private func configure() {
-        separator.translatesAutoresizingMaskIntoConstraints = false
-        separator.wantsLayer = true
-        separator.layer?.backgroundColor = PanelTheme.line.cgColor
-        addSubview(separator)
-
         fieldBox.translatesAutoresizingMaskIntoConstraints = false
         fieldBox.wantsLayer = true
         fieldBox.layer?.cornerRadius = 10
@@ -153,11 +146,6 @@ final class InputBarView: NSView, NSTextFieldDelegate {
 
         let centerY = bottomAnchor
         NSLayoutConstraint.activate([
-            separator.topAnchor.constraint(equalTo: topAnchor),
-            separator.leadingAnchor.constraint(equalTo: leadingAnchor),
-            separator.trailingAnchor.constraint(equalTo: trailingAnchor),
-            separator.heightAnchor.constraint(equalToConstant: 1),
-
             liveButton.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 10),
             screenButton.leadingAnchor.constraint(equalTo: liveButton.trailingAnchor, constant: 6),
             contextButton.leadingAnchor.constraint(equalTo: screenButton.trailingAnchor, constant: 6),

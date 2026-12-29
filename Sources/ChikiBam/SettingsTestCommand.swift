@@ -64,43 +64,19 @@ enum SettingsTestCommand {
 
     static func runIfRequested(_ arguments: [String]) async -> Int32? {
         guard arguments.contains("--settings-test") else { return nil }
-        let pngBase = value(after: "--png", in: arguments)
-
-        let app = NSApplication.shared
-        app.setActivationPolicy(.accessory)
+        let pngBase = testArgument("--png", in: arguments)
 
         let size = NSSize(width: 780, height: 460)
-        let root = PanelRootView(frame: NSRect(origin: .zero, size: size))
-        root.autoresizingMask = [.width, .height]
-        let window = NSWindow(
-            contentRect: NSRect(origin: .zero, size: size),
-            styleMask: [.borderless],
-            backing: .buffered,
-            defer: false
-        )
-        window.isOpaque = false
-        window.backgroundColor = .clear
-        window.hasShadow = false
-        window.contentView = root
-        window.setFrameOrigin(NSPoint(x: 80, y: 80))
-        window.orderFrontRegardless()
+        let (root, window) = TestWindow.make(size: size)
 
-        let dir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("chiki-settings-\(UUID().uuidString)", isDirectory: true)
-        defer { try? FileManager.default.removeItem(at: dir) }
-        let settingsURL = dir.appendingPathComponent("settings.json")
-        let keyStore = FileAPIKeyStore(fileURL: dir.appendingPathComponent("keys.json"))
+        let dir = TestDirectory("settings")
+        let settingsURL = dir.file("settings.json")
+        let keyStore = FileAPIKeyStore(fileURL: dir.file("keys.json"))
         let store = SettingsStore(fileURL: settingsURL, keyStore: keyStore)
 
         let settings = root.settingsView
-        var failures = 0
-
-        func check(_ condition: Bool, _ message: String) {
-            if !condition {
-                failures += 1
-                print("settings-test: FAIL \(message)")
-            }
-        }
+        let checks = TestChecks("settings")
+        let check = checks.check
 
         func refresh() {
             root.layoutSubtreeIfNeeded()
@@ -109,11 +85,10 @@ enum SettingsTestCommand {
 
         func snapshot(_ name: String) {
             guard let pngBase else { return }
-            if let file = writePNG(root, base: pngBase, name: name) {
+            if let file = writeTestPNG(root, base: pngBase, name: name) {
                 print("settings-test: png \(file.path)")
             } else {
-                print("settings-test: FAIL png \(name)")
-                failures += 1
+                checks.fail("png \(name)")
             }
         }
 
@@ -126,17 +101,8 @@ enum SettingsTestCommand {
             refresh()
         }
 
-        func colorString(_ color: NSColor?) -> String {
-            guard let color = color?.usingColorSpace(.sRGB) else { return "nil" }
-            let r = Int((color.redComponent * 255).rounded())
-            let g = Int((color.greenComponent * 255).rounded())
-            let b = Int((color.blueComponent * 255).rounded())
-            let a = Int((color.alphaComponent * 100).rounded())
-            return "\(r),\(g),\(b)@\(a)"
-        }
-
         func layerColor(_ layer: CALayer?) -> String {
-            colorString(layer?.backgroundColor.flatMap { NSColor(cgColor: $0) })
+            testColorString(layer?.backgroundColor.flatMap { NSColor(cgColor: $0) })
         }
 
         // Та же проводка, что в AppDelegate, но на temp-хранилище.
@@ -197,15 +163,15 @@ enum SettingsTestCommand {
         settings.themeSelect.pick(value: "light")
         refresh()
         let lightBg = layerColor(root.layer)
-        let lightText = colorString(PanelTheme.text)
-        let lightMuted = colorString(PanelTheme.muted)
+        let lightText = testColorString(PanelTheme.text)
+        let lightMuted = testColorString(PanelTheme.muted)
         let lightSummary = "theme=\(PanelTheme.theme.rawValue) bg=\(lightBg)"
             + " text=\(lightText) muted=\(lightMuted)"
         print("settings-test: light \(lightSummary)")
         check(PanelTheme.theme == .light, "light theme applied")
         check(lightBg == "255,255,255@96", "light window background")
         check(lightText == "17,17,17@100", "light text color")
-        check(colorString(PanelTheme.sunken) == "0,0,0@4", "light sunken color")
+        check(testColorString(PanelTheme.sunken) == "0,0,0@4", "light sunken color")
         check(store.load().theme == "light", "theme persisted")
         snapshot("light")
 
@@ -223,7 +189,7 @@ enum SettingsTestCommand {
         )
         root.updateConversation(model)
         refresh()
-        let lightConversationColor = colorString(
+        let lightConversationColor = testColorString(
             root.conversation.textView.textStorage?.attribute(
                 .foregroundColor,
                 at: 0,
@@ -429,12 +395,31 @@ enum SettingsTestCommand {
         check(reloaded.theme == "dark" && reloaded.fontSize == expectedFontSize, "appearance round-trip")
         check(SettingsForm(settings: reloaded).contextLimit == "8000", "form from disk")
 
+        // 10. Раскладка настроек: колонка по центру (не шире maxWidth), список
+        //     не растягивается; в узком окне строка «подпись — контрол» в столбик.
+        root.setSettingsVisible(true)
+        refresh()
+        let wideTheme = settings.themeSelect.convert(settings.themeSelect.bounds, to: settings)
+        print("settings-test: wide theme=\(Int(wideTheme.width))x\(Int(wideTheme.height))")
+        check(wideTheme.width < settings.bounds.width / 2, "select is not full-width")
+        check(wideTheme.width >= 180, "select fits its options")
+        check(wideTheme.minX > settings.bounds.width * 0.15, "content column centered")
+        check(wideTheme.minX < settings.bounds.width / 2, "content column not off-screen")
+
+        window.setContentSize(NSSize(width: OverlayGeometry.minSize.width, height: 460))
+        refresh()
+        let narrowTheme = settings.themeSelect.convert(settings.themeSelect.bounds, to: settings)
+        print("settings-test: narrow theme=\(Int(narrowTheme.width))x\(Int(narrowTheme.height))")
+        check(narrowTheme.maxX <= settings.bounds.width + 0.5, "narrow select fits window")
+        check(narrowTheme.width <= settings.bounds.width - 31, "narrow select respects padding")
+        window.setContentSize(size)
+        refresh()
+
         window.orderOut(nil)
-        print("settings-test: failures=\(failures)")
-        return failures == 0 ? 0 : 1
+        return checks.finish()
     }
 
-    private static func writePNG(_ view: NSView, base: String, name: String) -> URL? {
+    private static func writeTestPNG(_ view: NSView, base: String, name: String) -> URL? {
         guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return nil }
         view.cacheDisplay(in: view.bounds, to: rep)
         guard let data = rep.representation(using: .png, properties: [:]) else { return nil }

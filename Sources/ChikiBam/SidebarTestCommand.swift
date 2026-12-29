@@ -16,45 +16,21 @@ enum SidebarTestCommand {
 
     static func runIfRequested(_ arguments: [String]) async -> Int32? {
         guard arguments.contains("--sidebar-test") else { return nil }
-        let pngBase = value(after: "--png", in: arguments)
-
-        let app = NSApplication.shared
-        app.setActivationPolicy(.accessory)
+        let pngBase = testArgument("--png", in: arguments)
 
         let size = NSSize(width: 780, height: 460)
-        let root = PanelRootView(frame: NSRect(origin: .zero, size: size))
-        root.autoresizingMask = [.width, .height]
-        let window = NSWindow(
-            contentRect: NSRect(origin: .zero, size: size),
-            styleMask: [.borderless],
-            backing: .buffered,
-            defer: false
-        )
-        window.isOpaque = false
-        window.backgroundColor = .clear
-        window.hasShadow = false
-        window.contentView = root
-        window.setFrameOrigin(NSPoint(x: 80, y: 80))
-        window.orderFrontRegardless()
+        let (root, window) = TestWindow.make(size: size)
 
-        let dir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("chiki-sidebar-\(UUID().uuidString)", isDirectory: true)
-        defer { try? FileManager.default.removeItem(at: dir) }
+        let dir = TestDirectory("sidebar")
         let clock = Clock()
         let controller = ChatsController(
-            store: ChatsStore(fileURL: dir.appendingPathComponent("chats.json"), contextLimit: { 16000 }),
+            store: ChatsStore(fileURL: dir.file("chats.json"), contextLimit: { 16000 }),
             configuration: .init(saveDebounce: .milliseconds(30), now: { clock.next() })
         )
 
         let sidebar = root.sidebar
-        var failures = 0
-
-        func check(_ condition: Bool, _ message: String) {
-            if !condition {
-                failures += 1
-                print("sidebar-test: FAIL \(message)")
-            }
-        }
+        let checks = TestChecks("sidebar")
+        let check = checks.check
 
         func sync() {
             root.sidebar.update(chats: controller.chats, activeID: controller.activeID)
@@ -86,11 +62,10 @@ enum SidebarTestCommand {
 
         func snapshot(_ name: String) {
             guard let pngBase else { return }
-            if let file = writePNG(root, base: pngBase, name: name) {
+            if let file = writeTestPNG(root, base: pngBase, name: name) {
                 print("sidebar-test: png \(file.path)")
             } else {
-                print("sidebar-test: FAIL png \(name)")
-                failures += 1
+                checks.fail("png \(name)")
             }
         }
 
@@ -287,7 +262,7 @@ enum SidebarTestCommand {
         // 11. Данные переживают перезапуск: chats.json записан.
         controller.flush()
         let reloaded = ChatsController(store: ChatsStore(
-            fileURL: dir.appendingPathComponent("chats.json"),
+            fileURL: dir.file("chats.json"),
             contextLimit: { 16000 }
         ))
         reloaded.load()
@@ -299,11 +274,10 @@ enum SidebarTestCommand {
         check(reloaded.isSidebarOpen, "sidebar open flag default after restart")
 
         window.orderOut(nil)
-        print("sidebar-test: failures=\(failures)")
-        return failures == 0 ? 0 : 1
+        return checks.finish()
     }
 
-    private static func writePNG(_ view: NSView, base: String, name: String) -> URL? {
+    private static func writeTestPNG(_ view: NSView, base: String, name: String) -> URL? {
         guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return nil }
         view.cacheDisplay(in: view.bounds, to: rep)
         guard let data = rep.representation(using: .png, properties: [:]) else { return nil }

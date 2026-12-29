@@ -282,9 +282,9 @@ struct AppControllerTests {
 
     @Test("describe и isStalledMessage")
     func helpers() {
-        #expect(AppController.describe(LiveTestError(message: "boom")) == "boom")
-        #expect(AppController.describe(AppError.screenCapture) == "Could not capture the screen")
-        #expect(AppController.describe(ChatError.stalled(started: true)) == "Couldn't finish this answer")
+        #expect(ErrorText.describe(LiveTestError(message: "boom")) == "boom")
+        #expect(ErrorText.describe(AppError.screenCapture) == "Could not capture the screen")
+        #expect(ErrorText.describe(ChatError.stalled(started: true)) == "Couldn't finish this answer")
         #expect(AppController.isStalledMessage("Couldn't finish this answer"))
         #expect(AppController.isStalledMessage("The answer didn't start in time. Try again."))
         #expect(!AppController.isStalledMessage("Could not reach the server"))
@@ -790,11 +790,14 @@ struct AppControllerTests {
         h.controller.liveEngine.enqueue(wav: Data([1, 2, 3]))
         await eventually { h.controller.liveEngine.heldQuestion != nil }
         #expect(h.controller.liveEngine.heldQuestion == "Walk me through a time you")
-        #expect(h.controller.model.heldText == "Walk me through a time you")
+        #expect(h.controller.model.items.last == .held(text: "Walk me through a time you"))
 
         h.controller.toggleLive()
 
-        #expect(h.controller.model.heldText == nil)
+        #expect(!h.controller.model.items.contains { item in
+            if case .held = item { return true }
+            return false
+        })
         #expect(h.controller.model.items.contains { item in
             if case .skipped(let text, let reason) = item {
                 return text == "Walk me through a time you" && reason == "Live stopped"

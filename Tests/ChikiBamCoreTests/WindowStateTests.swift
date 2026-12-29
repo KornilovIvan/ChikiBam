@@ -7,9 +7,7 @@ import Testing
 struct WindowStateTests {
 
     private func makeTempStore() throws -> (dir: URL, store: WindowStateStore) {
-        let dir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("chikibam-state-\(UUID().uuidString)", isDirectory: true)
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let dir = try makeCreatedTempDirectory("state")
         return (dir, WindowStateStore(fileURL: dir.appendingPathComponent("window-state.json")))
     }
 
@@ -56,8 +54,7 @@ struct WindowStateTests {
     }
 
     @Test func saveCreatesMissingDirectory() throws {
-        let dir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("chikibam-state-\(UUID().uuidString)", isDirectory: true)
+        let dir = makeTempDirectory("state")
         defer { try? FileManager.default.removeItem(at: dir) }
 
         let store = WindowStateStore(fileURL: dir.appendingPathComponent("nested/window-state.json"))

@@ -7,44 +7,20 @@ import ChikiBamCore
 enum StageTestCommand {
     static func runIfRequested(_ arguments: [String]) async -> Int32? {
         guard arguments.contains("--stage-test") else { return nil }
-        let pngBase = value(after: "--png", in: arguments)
-
-        let app = NSApplication.shared
-        app.setActivationPolicy(.accessory)
+        let pngBase = testArgument("--png", in: arguments)
 
         let wideSize = OverlayGeometry.defaultSize
-        let root = PanelRootView(frame: NSRect(origin: .zero, size: wideSize))
-        root.autoresizingMask = [.width, .height]
-        let window = NSWindow(
-            contentRect: NSRect(origin: .zero, size: wideSize),
-            styleMask: [.borderless],
-            backing: .buffered,
-            defer: false
-        )
-        window.isOpaque = false
-        window.backgroundColor = .clear
-        window.hasShadow = false
-        window.contentView = root
-        window.setFrameOrigin(NSPoint(x: 80, y: 80))
-        window.orderFrontRegardless()
-        root.layoutSubtreeIfNeeded()
-        window.displayIfNeeded()
+        let (root, window) = TestWindow.make(size: wideSize)
 
         let stage = root.stage
-        var failures = 0
-
-        func check(_ condition: Bool, _ message: String) {
-            if !condition {
-                failures += 1
-                print("stage-test: FAIL \(message)")
-            }
-        }
+        let checks = TestChecks("stage")
+        let check = checks.check
 
         func frameInStage(_ view: NSView) -> NSRect {
             view.convert(view.bounds, to: stage)
         }
 
-        func rectString(_ rect: NSRect) -> String {
+        func testRectString(_ rect: NSRect) -> String {
             let x = Int(rect.origin.x.rounded())
             let y = Int(rect.origin.y.rounded())
             let width = Int(rect.size.width.rounded())
@@ -60,16 +36,15 @@ enum StageTestCommand {
                 "stage-test: \(name) stage=\(Int(stage.bounds.width))x\(Int(stage.bounds.height))"
                     + " narrow=\(stage.isNarrow) tab=\(stage.displayedTab.rawValue)"
                     + " tabs=\(stage.isTabsVisible) panelHidden=\(stage.solutionPanel.isHidden)"
-                    + " panel=\(rectString(frameInStage(stage.solutionPanel)))"
-                    + " talk=\(rectString(frameInStage(stage.conversation)))"
+                    + " panel=\(testRectString(frameInStage(stage.solutionPanel)))"
+                    + " talk=\(testRectString(frameInStage(stage.conversation)))"
                     + " leftBorder=\(stage.solutionPanel.showsLeftBorder)"
             )
             if png, let pngBase {
-                if let file = writePNG(root, base: pngBase, name: name) {
+                if let file = writeTestPNG(root, base: pngBase, name: name) {
                     print("stage-test: png \(file.path)")
                 } else {
-                    print("stage-test: FAIL png \(name)")
-                    failures += 1
+                    checks.fail("png \(name)")
                 }
             }
         }
@@ -179,7 +154,7 @@ enum StageTestCommand {
         window.displayIfNeeded()
         let text = stage.conversation.renderedText
         check(text.contains("Solution"), "message has Solution chip")
-        check(text.contains("Copy"), "message has Copy chip")
+        check(!text.contains("Copy"), "message has no Copy chip")
         check(!text.contains("<<<"), "solution marker hidden in talk")
 
         // 8. Вкладки по чатам: у каждого чата своя.
@@ -200,11 +175,10 @@ enum StageTestCommand {
         check(stage.solutionPanel.showsLeftBorder, "wide left border again")
 
         window.orderOut(nil)
-        print("stage-test: failures=\(failures)")
-        return failures == 0 ? 0 : 1
+        return checks.finish()
     }
 
-    private static func writePNG(_ view: NSView, base: String, name: String) -> URL? {
+    private static func writeTestPNG(_ view: NSView, base: String, name: String) -> URL? {
         guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return nil }
         view.cacheDisplay(in: view.bounds, to: rep)
         guard let data = rep.representation(using: .png, properties: [:]) else { return nil }

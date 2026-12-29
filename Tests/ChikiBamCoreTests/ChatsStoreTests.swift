@@ -5,10 +5,7 @@ import Testing
 @Suite("ChatsStore")
 struct ChatsStoreTests {
 
-    private func tempDir() -> URL {
-        FileManager.default.temporaryDirectory
-            .appendingPathComponent("chikibam-chats-\(UUID().uuidString)", isDirectory: true)
-    }
+    private func tempDir() -> URL { makeTempDirectory("chats") }
 
     @Test("Запись/чтение: activeId, порядок и чистка сохраняются")
     func roundTrip() throws {

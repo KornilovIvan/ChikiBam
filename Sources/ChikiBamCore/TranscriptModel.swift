@@ -39,14 +39,6 @@ public struct BotAnswer: Equatable, Sendable {
     public var parts: AnswerSplit.Parts { AnswerSplit.split(raw) }
     public var say: String { parts.say }
     public var solution: String { parts.solution }
-
-    /// Текст для колонки ответа (как `paintChat`/`paintLive` эталона).
-    public var displayText: String {
-        let split = parts
-        if !split.say.isEmpty { return split.say }
-        if !split.solution.isEmpty { return TranscriptModel.solutionPlaceholder }
-        return raw
-    }
 }
 
 /// Элемент транскрипта.
@@ -287,14 +279,6 @@ public struct TranscriptModel: Equatable, Sendable {
     public var currentStatus: String? {
         for item in items.reversed() {
             if case .status(let text) = item { return text }
-        }
-        return nil
-    }
-
-    /// Текст отложенной реплики, если она есть.
-    public var heldText: String? {
-        for item in items.reversed() {
-            if case .held(let text) = item { return text }
         }
         return nil
     }

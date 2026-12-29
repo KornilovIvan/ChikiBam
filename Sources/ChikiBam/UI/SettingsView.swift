@@ -1,10 +1,84 @@
 import AppKit
 import ChikiBamCore
 
+/// Общий «бокс» настроек: скруглённая подложка `--sunken` с рамкой и hover
+/// (у поля ввода и выпадающего списка одинаковый вид).
+@MainActor
+class SettingBoxView: NSView {
+    private(set) var hovering = false
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        wantsLayer = true
+        layer?.cornerRadius = 8
+        layer?.backgroundColor = PanelTheme.sunken.cgColor
+        layer?.borderWidth = 1
+        layer?.borderColor = PanelTheme.line.cgColor
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        refreshHoverTracking()
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        hovering = true
+        refreshBorder()
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        hovering = false
+        refreshBorder()
+    }
+
+    /// Цвет рамки: hover → `--line-2`, иначе `--line` (фокус добавляет наследник).
+    var borderColor: NSColor {
+        hovering ? PanelTheme.line2 : PanelTheme.line
+    }
+
+    func refreshBorder() {
+        layer?.borderColor = borderColor.cgColor
+    }
+
+    /// Перечитать цвета темы для подложки и рамки.
+    func applyThemeBox() {
+        layer?.backgroundColor = PanelTheme.sunken.cgColor
+        refreshBorder()
+    }
+}
+
+/// Хуки поля настроек: фокус (рамка) и Esc (снять фокус). Через делегата
+/// `NSTextField`, чтобы обычное поле и поле пароля не заводили по классу.
+@MainActor
+final class SettingsFieldHooks: NSObject, NSTextFieldDelegate {
+    var onFocusChange: ((Bool) -> Void)?
+    var onEscape: (() -> Void)?
+
+    func controlTextDidBeginEditing(_ obj: Notification) {
+        onFocusChange?(true)
+    }
+
+    func controlTextDidEndEditing(_ obj: Notification) {
+        onFocusChange?(false)
+    }
+
+    func control(_ control: NSControl, textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
+        guard commandSelector == #selector(NSResponder.cancelOperation(_:)) else { return false }
+        onEscape?()
+        return true
+    }
+}
+
 /// Поле ввода настроек (эталон: `.settings input`): прозрачное поле внутри
 /// бокса `--sunken` с рамкой `--line`, hover → `--line-2`, фокус → `--accent`.
 @MainActor
-final class SettingField: NSView {
+final class SettingField: SettingBoxView {
     let textField: NSTextField
 
     var value: String {
@@ -16,17 +90,13 @@ final class SettingField: NSView {
     var onSubmit: (() -> Void)?
 
     private var focused = false
-    private var hovering = false
-    private let secure: Bool
+    private let hooks = SettingsFieldHooks()
 
     static let height: CGFloat = 32
     private static let horizontalInset: CGFloat = 10
 
     init(placeholder: String, secure: Bool = false) {
-        self.secure = secure
-        textField = secure
-            ? SecureSettingsField(frame: .zero)
-            : SettingsTextField(frame: .zero)
+        textField = secure ? NSSecureTextField(frame: .zero) : NSTextField(frame: .zero)
         super.init(frame: .zero)
         configure(placeholder: placeholder)
     }
@@ -36,12 +106,6 @@ final class SettingField: NSView {
     }
 
     private func configure(placeholder: String) {
-        wantsLayer = true
-        layer?.cornerRadius = 8
-        layer?.backgroundColor = PanelTheme.sunken.cgColor
-        layer?.borderWidth = 1
-        layer?.borderColor = PanelTheme.line.cgColor
-
         textField.translatesAutoresizingMaskIntoConstraints = true
         textField.isBordered = false
         textField.drawsBackground = false
@@ -62,19 +126,13 @@ final class SettingField: NSView {
         )
         textField.target = self
         textField.action = #selector(handleSubmit)
-        if let field = textField as? SettingsTextField {
-            field.onFocusChange = { [weak self] focused in self?.setFocused(focused) }
-            field.onEscape = { [weak self] in self?.window?.makeFirstResponder(nil) }
-        } else if let field = textField as? SecureSettingsField {
-            field.onFocusChange = { [weak self] focused in self?.setFocused(focused) }
-            field.onEscape = { [weak self] in self?.window?.makeFirstResponder(nil) }
-        }
+        textField.delegate = hooks
+        hooks.onFocusChange = { [weak self] focused in self?.setFocused(focused) }
+        hooks.onEscape = { [weak self] in self?.window?.makeFirstResponder(nil) }
         addSubview(textField)
     }
 
     override var acceptsFirstResponder: Bool { false }
-
-    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
     @objc private func handleSubmit() {
         onSubmit?()
@@ -95,25 +153,8 @@ final class SettingField: NSView {
         )
     }
 
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        for area in trackingAreas { removeTrackingArea(area) }
-        addTrackingArea(NSTrackingArea(
-            rect: .zero,
-            options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
-            owner: self,
-            userInfo: nil
-        ))
-    }
-
-    override func mouseEntered(with event: NSEvent) {
-        hovering = true
-        refreshBorder()
-    }
-
-    override func mouseExited(with event: NSEvent) {
-        hovering = false
-        refreshBorder()
+    override var borderColor: NSColor {
+        focused ? PanelTheme.accent : super.borderColor
     }
 
     private func setFocused(_ value: Bool) {
@@ -121,21 +162,9 @@ final class SettingField: NSView {
         refreshBorder()
     }
 
-    private func refreshBorder() {
-        let color: NSColor
-        if focused {
-            color = PanelTheme.accent
-        } else if hovering {
-            color = PanelTheme.line2
-        } else {
-            color = PanelTheme.line
-        }
-        layer?.borderColor = color.cgColor
-    }
-
     /// Перечитать цвета темы (при смене темы).
     func applyTheme() {
-        layer?.backgroundColor = PanelTheme.sunken.cgColor
+        applyThemeBox()
         textField.font = PanelTheme.sans(13)
         textField.textColor = PanelTheme.text
         if let placeholder = textField.placeholderAttributedString {
@@ -152,67 +181,16 @@ final class SettingField: NSView {
     }
 }
 
-/// Поле с хуками фокуса и Esc (обычное).
-@MainActor
-final class SettingsTextField: NSTextField {
-    var onFocusChange: ((Bool) -> Void)?
-    var onEscape: (() -> Void)?
-
-    override func becomeFirstResponder() -> Bool {
-        let result = super.becomeFirstResponder()
-        if result { onFocusChange?(true) }
-        return result
-    }
-
-    override func resignFirstResponder() -> Bool {
-        let result = super.resignFirstResponder()
-        if result { onFocusChange?(false) }
-        return result
-    }
-
-    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-
-    override func cancelOperation(_ sender: Any?) {
-        onEscape?()
-    }
-}
-
-/// Поле с хуками фокуса и Esc (пароль: API-ключи).
-@MainActor
-final class SecureSettingsField: NSSecureTextField {
-    var onFocusChange: ((Bool) -> Void)?
-    var onEscape: (() -> Void)?
-
-    override func becomeFirstResponder() -> Bool {
-        let result = super.becomeFirstResponder()
-        if result { onFocusChange?(true) }
-        return result
-    }
-
-    override func resignFirstResponder() -> Bool {
-        let result = super.resignFirstResponder()
-        if result { onFocusChange?(false) }
-        return result
-    }
-
-    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-
-    override func cancelOperation(_ sender: Any?) {
-        onEscape?()
-    }
-}
-
 /// Выпадающий список настроек (эталон: `select`): бокс как у поля, подпись и
 /// «▾», по клику — `NSMenu` с вариантами.
 @MainActor
-final class SettingSelect: NSView {
+final class SettingSelect: SettingBoxView {
     var options: [SettingsOption] = []
     private(set) var value: String = ""
     var onChange: ((String) -> Void)?
 
     private let label = NSTextField(labelWithString: "")
     private let chevron = NSTextField(labelWithString: "▾")
-    private var hovering = false
 
     static let height: CGFloat = 32
 
@@ -227,6 +205,15 @@ final class SettingSelect: NSView {
 
     var selectedLabel: String {
         options.first(where: { $0.value == value })?.label ?? options.first?.label ?? ""
+    }
+
+    /// Ширина по самому длинному варианту (180…360), чтобы текст не обрезался.
+    var preferredWidth: CGFloat {
+        let font = PanelTheme.sans(13)
+        let widest = options
+            .map { ($0.label as NSString).size(withAttributes: [.font: font]).width }
+            .max() ?? 0
+        return min(max(180, ceil(widest) + 48), 360)
     }
 
     /// Программно выбрать значение (заполнение формы, проверки).
@@ -245,12 +232,6 @@ final class SettingSelect: NSView {
     }
 
     private func configure() {
-        wantsLayer = true
-        layer?.cornerRadius = 8
-        layer?.backgroundColor = PanelTheme.sunken.cgColor
-        layer?.borderWidth = 1
-        layer?.borderColor = PanelTheme.line.cgColor
-
         label.font = PanelTheme.sans(13)
         label.textColor = PanelTheme.text
         label.lineBreakMode = .byTruncatingTail
@@ -263,8 +244,6 @@ final class SettingSelect: NSView {
         chevron.alignment = .center
         addSubview(chevron)
     }
-
-    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
     override func layout() {
         super.layout()
@@ -282,27 +261,6 @@ final class SettingSelect: NSView {
             width: max(0, bounds.width - 10 - 16 - chevronWidth),
             height: labelHeight
         )
-    }
-
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        for area in trackingAreas { removeTrackingArea(area) }
-        addTrackingArea(NSTrackingArea(
-            rect: .zero,
-            options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
-            owner: self,
-            userInfo: nil
-        ))
-    }
-
-    override func mouseEntered(with event: NSEvent) {
-        hovering = true
-        layer?.borderColor = PanelTheme.line2.cgColor
-    }
-
-    override func mouseExited(with event: NSEvent) {
-        hovering = false
-        layer?.borderColor = PanelTheme.line.cgColor
     }
 
     override func mouseDown(with event: NSEvent) {
@@ -324,8 +282,7 @@ final class SettingSelect: NSView {
     }
 
     func applyTheme() {
-        layer?.backgroundColor = PanelTheme.sunken.cgColor
-        layer?.borderColor = (hovering ? PanelTheme.line2 : PanelTheme.line).cgColor
+        applyThemeBox()
         label.font = PanelTheme.sans(13)
         label.textColor = PanelTheme.text
         chevron.font = PanelTheme.sans(11)
@@ -334,14 +291,13 @@ final class SettingSelect: NSView {
     }
 }
 
-/// Строка «подпись + контрол» в столбик (эталон: `.settings label`):
-/// подпись 12/600 `--text-2`, зазор 4, контрол на всю ширину.
+/// Строка настроек «подпись + контрол»: в широком окне — две колонки
+/// (подпись слева фиксированной ширины, контрол справа), в узком — в столбик.
+/// Выпадающий список не растягивается на всю строку.
 @MainActor
 final class SettingLabeledControl: NSView {
     let label = NSTextField(labelWithString: "")
     let control: NSView
-
-    private let gap: CGFloat = 4
 
     override var isFlipped: Bool { true }
 
@@ -362,25 +318,59 @@ final class SettingLabeledControl: NSView {
         fatalError("init(coder:) has not been implemented")
     }
 
-    var measuredHeight: CGFloat {
-        ceil(label.attributedStringValue.size().height) + gap + Self.controlHeight(control)
-    }
-
     static func controlHeight(_ view: NSView) -> CGFloat {
         if view is SettingField { return SettingField.height }
         if view is SettingSelect { return SettingSelect.height }
+        if view is SettingRow { return SettingRow.height }
         return ceil(view.bounds.height)
+    }
+
+    private var labelHeight: CGFloat { ceil(label.attributedStringValue.size().height) }
+
+    private var stacked: Bool { bounds.width < SettingsContentView.rowBreakpoint }
+
+    /// Высота строки при данной ширине (для потока блоков).
+    func height(for width: CGFloat) -> CGFloat {
+        let controlHeight = Self.controlHeight(control)
+        guard width >= SettingsContentView.rowBreakpoint else {
+            return labelHeight + SettingsContentView.stackedGap + controlHeight
+        }
+        return max(labelHeight, controlHeight)
     }
 
     override func layout() {
         super.layout()
-        let labelHeight = ceil(label.attributedStringValue.size().height)
-        label.frame = NSRect(x: 0, y: 0, width: bounds.width, height: labelHeight)
-        control.frame = NSRect(
+        let controlHeight = Self.controlHeight(control)
+        if stacked {
+            label.frame = NSRect(x: 0, y: 0, width: bounds.width, height: labelHeight)
+            control.frame = NSRect(
+                x: 0,
+                y: labelHeight + SettingsContentView.stackedGap,
+                width: bounds.width,
+                height: controlHeight
+            )
+            return
+        }
+        let labelWidth = SettingsContentView.labelColumn - SettingsContentView.columnGap
+        label.frame = NSRect(
             x: 0,
-            y: labelHeight + gap,
-            width: bounds.width,
-            height: Self.controlHeight(control)
+            y: ((bounds.height - labelHeight) / 2).rounded(),
+            width: labelWidth,
+            height: labelHeight
+        )
+        let x = SettingsContentView.labelColumn
+        let available = max(0, bounds.width - x)
+        let width: CGFloat
+        if let select = control as? SettingSelect {
+            width = min(select.preferredWidth, available)
+        } else {
+            width = available
+        }
+        control.frame = NSRect(
+            x: x,
+            y: ((bounds.height - controlHeight) / 2).rounded(),
+            width: width,
+            height: controlHeight
         )
     }
 }
@@ -432,58 +422,118 @@ final class SettingRow: NSView {
     }
 }
 
-/// Ряд действий (эталон: `.settings-actions`): «Check keys» слева, «Save» справа
-/// (`#btn-save { margin-left: auto }`).
+/// Липкий низ окна настроек: результат проверки ключей и кнопки
+/// «Check keys / Check hidden» слева, «Save» справа. Не скроллится.
 @MainActor
-final class SettingsActionsRow: NSView {
-    let leading: PanelButton
-    let trailing: PanelButton
+final class SettingsFooterView: NSView {
+    let checkKeysButton: PanelButton
+    let checkHiddenButton: PanelButton
+    let saveButton: PanelButton
+    let resultLabel: NSTextField
 
-    static let height: CGFloat = 32
+    static let padding = NSEdgeInsets(top: 8, left: 16, bottom: 12, right: 16)
+    static let buttonRowHeight: CGFloat = 32
+    private static let gapAfterResult: CGFloat = 8
+    private static let buttonGap: CGFloat = 6
 
-    init(leading: PanelButton, trailing: PanelButton) {
-        self.leading = leading
-        self.trailing = trailing
+    override var isFlipped: Bool { true }
+
+    init(checkKeys: PanelButton, checkHidden: PanelButton, save: PanelButton, result: NSTextField) {
+        checkKeysButton = checkKeys
+        checkHiddenButton = checkHidden
+        saveButton = save
+        resultLabel = result
         super.init(frame: .zero)
-        addSubview(leading)
-        addSubview(trailing)
+        for view in [resultLabel, checkKeysButton, checkHiddenButton, saveButton] as [NSView] {
+            addSubview(view)
+        }
     }
 
     required init?(coder: NSCoder) {
         fatalError("init(coder:) has not been implemented")
     }
 
+    /// Высота футера: строка результата (может переноситься) + ряд кнопок.
+    func height(for width: CGFloat) -> CGFloat {
+        let column = SettingsContentView.column(for: width)
+        var height = Self.padding.top
+        if !resultLabel.isHidden {
+            height += SettingsContentView.textHeight(resultLabel.attributedStringValue, width: column.width)
+                + Self.gapAfterResult
+        }
+        return height + Self.buttonRowHeight + Self.padding.bottom
+    }
+
+    func applyTheme() {
+        resultLabel.textColor = PanelTheme.muted
+        for button in [checkKeysButton, checkHiddenButton, saveButton] {
+            button.applyTheme()
+        }
+    }
+
     override func layout() {
         super.layout()
-        let leadSize = leading.intrinsicContentSize
-        leading.frame = NSRect(
-            x: 0,
-            y: ((bounds.height - leadSize.height) / 2).rounded(),
-            width: leadSize.width,
-            height: leadSize.height
-        )
-        let trailSize = trailing.intrinsicContentSize
-        trailing.frame = NSRect(
-            x: max(0, bounds.width - trailSize.width),
-            y: ((bounds.height - trailSize.height) / 2).rounded(),
-            width: trailSize.width,
-            height: trailSize.height
+        let column = SettingsContentView.column(for: bounds.width)
+        var y = Self.padding.top
+        if resultLabel.isHidden {
+            resultLabel.frame = .zero
+        } else {
+            let textHeight = SettingsContentView.textHeight(resultLabel.attributedStringValue, width: column.width)
+            resultLabel.frame = NSRect(x: column.x, y: y, width: column.width, height: textHeight)
+            y += textHeight + Self.gapAfterResult
+        }
+        var x = column.x
+        for button in [checkKeysButton, checkHiddenButton] {
+            let size = button.intrinsicContentSize
+            button.frame = NSRect(
+                x: x,
+                y: y + ((Self.buttonRowHeight - size.height) / 2).rounded(),
+                width: size.width,
+                height: size.height
+            )
+            x += size.width + Self.buttonGap
+        }
+        let saveSize = saveButton.intrinsicContentSize
+        saveButton.frame = NSRect(
+            x: max(column.x, column.x + column.width - saveSize.width),
+            y: y + ((Self.buttonRowHeight - saveSize.height) / 2).rounded(),
+            width: saveSize.width,
+            height: saveSize.height
         )
     }
 }
 
 /// Содержимое окна настроек (прокручиваемое): вертикальный поток блоков
-/// с зазором 10 px (эталон: `.settings { gap: 10px; padding: 14px 16px 16px }`).
+/// в колонке не шире `maxWidth`, отцентрированной в окне.
 @MainActor
 final class SettingsContentView: NSView {
     static let gap: CGFloat = 10
     static let padding = NSEdgeInsets(top: 14, left: 16, bottom: 16, right: 16)
     static let groupMarginTop: CGFloat = 16
     static let firstGroupMarginTop: CGFloat = 4
+    /// Колонка контента: дальше не растягивается и встаёт по центру окна.
+    static let maxWidth: CGFloat = 600
+    /// Подпись и контрол — в одну строку, пока колонка не уже этого.
+    static let rowBreakpoint: CGFloat = 480
+    /// Ширина колонки подписи в строке «подпись — контрол».
+    static let labelColumn: CGFloat = 150
+    static let columnGap: CGFloat = 12
+    static let stackedGap: CGFloat = 4
 
-    private enum Block {
-        case fixed(NSView, CGFloat, CGFloat) // view, height, marginTop
-        case wrapped(NSTextField, Bool, CGFloat) // view, isNote, marginTop
+    typealias Item = (
+        view: NSView,
+        height: (CGFloat) -> CGFloat,
+        marginTop: CGFloat,
+        indent: (CGFloat) -> CGFloat
+    )
+
+    private struct Block {
+        let view: NSView
+        /// Высота при ширине, которую получит блок (уже без отступа).
+        let height: (CGFloat) -> CGFloat
+        let marginTop: CGFloat
+        /// Отступ слева внутри колонки (пояснения встают под контролом).
+        let indent: (CGFloat) -> CGFloat
     }
 
     private var blocks: [Block] = []
@@ -491,28 +541,23 @@ final class SettingsContentView: NSView {
 
     override var isFlipped: Bool { true }
 
-    func setBlocks(_ items: [(view: NSView, height: CGFloat, wrapped: Bool, marginTop: CGFloat)]) {
+    /// Колонка контента для ширины окна: `x` — левый край, `width` — ширина.
+    static func column(for width: CGFloat) -> (x: CGFloat, width: CGFloat) {
+        let available = max(0, width - padding.left - padding.right)
+        let columnWidth = min(maxWidth - padding.left - padding.right, available)
+        return (padding.left + (available - columnWidth) / 2, columnWidth)
+    }
+
+    func setBlocks(_ items: [Item]) {
         for view in order { view.removeFromSuperview() }
         order = []
         blocks = []
         for item in items {
-            if item.wrapped {
-                blocks.append(.wrapped(item.view as! NSTextField, true, item.marginTop))
-            } else {
-                blocks.append(.fixed(item.view, item.height, item.marginTop))
-            }
+            blocks.append(Block(view: item.view, height: item.height, marginTop: item.marginTop, indent: item.indent))
             addSubview(item.view)
             order.append(item.view)
-            if item.wrapped, let field = item.view as? NSTextField {
-                field.isHidden = field.attributedStringValue.length == 0
-            }
         }
         needsLayout = true
-    }
-
-    /// Скрыть/показать блок (например, строку «Check hidden»).
-    func setBlockHidden(_ view: NSView, _ hidden: Bool) {
-        view.isHidden = hidden
     }
 
     override func layout() {
@@ -522,33 +567,21 @@ final class SettingsContentView: NSView {
     /// Разложить блоки по заданной ширине; возвращает полную высоту.
     @discardableResult
     func layoutBlocks(width: CGFloat) -> CGFloat {
-        let contentWidth = max(0, width - Self.padding.left - Self.padding.right)
+        let column = Self.column(for: width)
         var y = Self.padding.top
         var first = true
         for block in blocks {
-            let view: NSView
-            let height: CGFloat
-            let marginTop: CGFloat
-            switch block {
-            case .fixed(let v, let h, let m):
-                view = v
-                height = h
-                marginTop = m
-            case .wrapped(let field, _, let m):
-                view = field
-                marginTop = m
-                height = field.isHidden
-                    ? 0
-                    : Self.textHeight(field.attributedStringValue, width: contentWidth)
-            }
-            if view.isHidden, height == 0 {
-                view.frame = NSRect(x: Self.padding.left, y: y, width: contentWidth, height: 0)
+            let indent = block.indent(column.width)
+            let blockWidth = max(0, column.width - indent)
+            let height = block.view.isHidden ? 0 : block.height(blockWidth)
+            if height <= 0 {
+                block.view.frame = NSRect(x: column.x + indent, y: y, width: blockWidth, height: 0)
                 continue
             }
             if !first { y += Self.gap }
             first = false
-            y += marginTop
-            view.frame = NSRect(x: Self.padding.left, y: y, width: contentWidth, height: height)
+            y += block.marginTop
+            block.view.frame = NSRect(x: column.x + indent, y: y, width: blockWidth, height: height)
             y += height
         }
         return y + Self.padding.bottom
@@ -605,7 +638,12 @@ final class SettingsView: NSView, NSTextFieldDelegate {
 
     let scrollView = SmoothScrollView()
     private let contentView = SettingsContentView()
-    private let topBorder = NSView()
+    private lazy var footerView = SettingsFooterView(
+        checkKeys: checkKeysButton,
+        checkHidden: checkHiddenButton,
+        save: saveButton,
+        result: keyCheckLabel
+    )
     private var headingFields: [NSTextField] = []
     private var noteFields: [NSTextField] = []
     private var fieldLabels: [NSTextField] = []
@@ -628,18 +666,27 @@ final class SettingsView: NSView, NSTextFieldDelegate {
 
     // MARK: - API
 
+    /// Пары «поле ввода → ключ формы» (единственный список текстовых полей).
+    private var fieldBindings: [(field: SettingField, keyPath: WritableKeyPath<SettingsForm, String>)] {
+        [
+            (speechBaseUrl, \.speechBaseUrl),
+            (speechApiKey, \.speechApiKey),
+            (textBaseUrl, \.textBaseUrl),
+            (textApiKey, \.textApiKey),
+            (visionBaseUrl, \.visionBaseUrl),
+            (visionApiKey, \.visionApiKey),
+            (chatModel, \.chatModel),
+            (visionModel, \.visionModel),
+            (sttModel, \.sttModel),
+            (contextLimit, \.contextLimit),
+        ]
+    }
+
+    private var fields: [SettingField] { fieldBindings.map(\.field) }
+
     /// Заполнить форму значениями настроек.
     func load(_ form: SettingsForm) {
-        speechBaseUrl.value = form.speechBaseUrl
-        speechApiKey.value = form.speechApiKey
-        textBaseUrl.value = form.textBaseUrl
-        textApiKey.value = form.textApiKey
-        visionBaseUrl.value = form.visionBaseUrl
-        visionApiKey.value = form.visionApiKey
-        chatModel.value = form.chatModel
-        visionModel.value = form.visionModel
-        sttModel.value = form.sttModel
-        contextLimit.value = form.contextLimit
+        for (field, keyPath) in fieldBindings { field.value = form[keyPath: keyPath] }
         languageSelect.setValue(form.normalizedLanguage)
         themeSelect.setValue(form.normalizedTheme)
         fontSize = SettingsForm.clampFont(form.fontSize)
@@ -650,17 +697,8 @@ final class SettingsView: NSView, NSTextFieldDelegate {
     /// Текущие значения формы (как их прочитал бы Save).
     var form: SettingsForm {
         var result = SettingsForm(settings: AppSettings())
-        result.speechBaseUrl = speechBaseUrl.value
-        result.speechApiKey = speechApiKey.value
-        result.textBaseUrl = textBaseUrl.value
-        result.textApiKey = textApiKey.value
-        result.visionBaseUrl = visionBaseUrl.value
-        result.visionApiKey = visionApiKey.value
-        result.chatModel = chatModel.value
-        result.visionModel = visionModel.value
-        result.sttModel = sttModel.value
+        for (field, keyPath) in fieldBindings { result[keyPath: keyPath] = field.value }
         result.language = languageSelect.value
-        result.contextLimit = contextLimit.value
         result.theme = themeSelect.value
         result.fontSize = fontSize
         return result
@@ -691,19 +729,16 @@ final class SettingsView: NSView, NSTextFieldDelegate {
     }
 
     func applyTheme() {
-        topBorder.layer?.backgroundColor = PanelTheme.line.cgColor
         for field in headingFields { field.textColor = PanelTheme.text }
         for field in noteFields { field.textColor = PanelTheme.muted }
         for field in fieldLabels { field.textColor = PanelTheme.text2 }
-        for field in [speechBaseUrl, speechApiKey, sttModel, textBaseUrl, textApiKey, chatModel,
-                      contextLimit, visionBaseUrl, visionApiKey, visionModel] {
-            field.applyTheme()
-        }
+        for field in fields { field.applyTheme() }
         for select in [themeSelect, languageSelect] { select.applyTheme() }
         for button in [backButton, fontDownButton, fontUpButton, checkHiddenButton, checkKeysButton, saveButton] {
             button.applyTheme()
         }
         fontSizeLabel.textColor = PanelTheme.text2
+        footerView.applyTheme()
         renderKeyCheck()
     }
 
@@ -723,10 +758,6 @@ final class SettingsView: NSView, NSTextFieldDelegate {
         wantsLayer = true
         layer?.backgroundColor = .clear
 
-        topBorder.wantsLayer = true
-        topBorder.layer?.backgroundColor = PanelTheme.line.cgColor
-        addSubview(topBorder)
-
         scrollView.drawsBackground = false
         scrollView.borderType = .noBorder
         scrollView.hasVerticalScroller = true
@@ -735,6 +766,8 @@ final class SettingsView: NSView, NSTextFieldDelegate {
         scrollView.scrollerStyle = .overlay
         scrollView.documentView = contentView
         addSubview(scrollView)
+        _ = footerView
+        addSubview(footerView)
 
         configureControls()
         configureBlocks()
@@ -766,8 +799,7 @@ final class SettingsView: NSView, NSTextFieldDelegate {
         languageSelect.onChange = { [weak self] _ in self?.onLanguageChange?() }
         fontDownButton.onClick = { [weak self] in self?.stepFont(-1) }
         fontUpButton.onClick = { [weak self] in self?.stepFont(+1) }
-        for field in [speechBaseUrl, speechApiKey, sttModel, textBaseUrl, textApiKey, chatModel,
-                      contextLimit, visionBaseUrl, visionApiKey, visionModel] {
+        for field in fields {
             field.onSubmit = { [weak self] in self?.onSave?() }
         }
     }
@@ -817,7 +849,7 @@ final class SettingsView: NSView, NSTextFieldDelegate {
 
         keyCheckLabel.isHidden = result.length == 0
         keyCheckLabel.attributedStringValue = result
-        contentView.needsLayout = true
+        footerView.needsLayout = true
         needsLayout = true
     }
 
@@ -857,45 +889,56 @@ final class SettingsView: NSView, NSTextFieldDelegate {
     }
 
     private func configureBlocks() {
-        typealias Item = (view: NSView, height: CGFloat, wrapped: Bool, marginTop: CGFloat)
-        var items: [Item] = []
+        var items: [SettingsContentView.Item] = []
 
-        func add(_ view: NSView, _ height: CGFloat, wrapped: Bool = false, marginTop: CGFloat = 0) {
-            items.append((view, height, wrapped, marginTop))
+        func add(
+            _ view: NSView,
+            _ height: @escaping (CGFloat) -> CGFloat,
+            marginTop: CGFloat = 0,
+            indent: @escaping (CGFloat) -> CGFloat = { _ in 0 }
+        ) {
+            items.append((view, height, marginTop, indent))
+        }
+
+        func addFixed(_ view: NSView, _ height: CGFloat, marginTop: CGFloat = 0) {
+            add(view, { _ in height }, marginTop: marginTop)
         }
 
         func addLabeled(_ title: String, _ control: NSView) {
             let block = labeled(title, control)
-            add(block, block.measuredHeight)
+            add(block, { block.height(for: $0) })
         }
 
         func addHeading(_ text: String, first: Bool = false) {
             let field = heading(text)
+            let height = ceil(field.attributedStringValue.size().height)
+            addFixed(
+                field,
+                height,
+                marginTop: first ? SettingsContentView.firstGroupMarginTop : SettingsContentView.groupMarginTop
+            )
+        }
+
+        /// Пояснение встаёт под колонкой контролов (в широком окне).
+        func addNote(_ text: String) {
+            let field = note(text)
             add(
                 field,
-                ceil(field.attributedStringValue.size().height),
-                marginTop: first ? SettingsContentView.firstGroupMarginTop : SettingsContentView.groupMarginTop
+                { width in SettingsContentView.textHeight(field.attributedStringValue, width: width) },
+                indent: { width in width >= SettingsContentView.rowBreakpoint ? SettingsContentView.labelColumn : 0 }
             )
         }
 
         // Appearance
         let backRow = SettingRow()
         backRow.setItems([backButton])
-        add(backRow, SettingRow.height)
+        addFixed(backRow, SettingRow.height)
         addHeading("Appearance", first: true)
         addLabeled("Theme", themeSelect)
 
         let textSizeRow = SettingRow()
-        let rowLabel = NSTextField(labelWithString: "Text size")
-        rowLabel.font = PanelTheme.sans(12, weight: .semibold)
-        rowLabel.textColor = PanelTheme.text2
-        fieldLabels.append(rowLabel)
-        textSizeRow.setItems([rowLabel, fontDownButton, fontSizeLabel, fontUpButton])
-        add(textSizeRow, SettingRow.height)
-
-        let hiddenRow = SettingRow()
-        hiddenRow.setItems([checkHiddenButton])
-        add(hiddenRow, SettingRow.height)
+        textSizeRow.setItems([fontDownButton, fontSizeLabel, fontUpButton])
+        addLabeled("Text size", textSizeRow)
 
         // Language
         addHeading("Language")
@@ -903,16 +946,14 @@ final class SettingsView: NSView, NSTextFieldDelegate {
 
         // Servers
         addHeading("Servers")
-        add(note("Speech, text and images each use their own server. A blank field keeps the shared Groq URL and key."), 0, wrapped: true)
+        addNote("Speech, text and images each use their own server. A blank field keeps the shared Groq URL and key.")
 
         addHeading("Speech")
         addLabeled("API base URL", speechBaseUrl)
         addLabeled("API key", speechApiKey)
         addLabeled("Speech-to-text model", sttModel)
-        add(
-            note("DeepSeek: URL https://api.deepseek.com and the same sk- key as Text. The model field is ignored. Groq still uses /audio/transcriptions and the Whisper name."),
-            0,
-            wrapped: true
+        addNote(
+            "DeepSeek: URL https://api.deepseek.com and the same sk- key as Text. The model field is ignored. Groq still uses /audio/transcriptions and the Whisper name."
         )
 
         addHeading("Text")
@@ -920,19 +961,14 @@ final class SettingsView: NSView, NSTextFieldDelegate {
         addLabeled("API key", textApiKey)
         addLabeled("Chat model", chatModel)
         addLabeled("Context limit per chat", contextLimit)
-        add(
-            note("Characters each chat can keep. On the model page, take the window in tokens and multiply by 2 for Russian, or by 4 for English. Leave some of that for the answer. Under 4,000 characters stays fast."),
-            0,
-            wrapped: true
+        addNote(
+            "Characters each chat can keep. On the model page, take the window in tokens and multiply by 2 for Russian, or by 4 for English. Leave some of that for the answer. Under 4,000 characters stays fast."
         )
 
         addHeading("Images")
         addLabeled("API base URL", visionBaseUrl)
         addLabeled("API key", visionApiKey)
         addLabeled("Vision model", visionModel)
-
-        add(SettingsActionsRow(leading: checkKeysButton, trailing: saveButton), SettingsActionsRow.height, marginTop: 4)
-        add(keyCheckLabel, 0, wrapped: true)
 
         contentView.setBlocks(items)
     }
@@ -944,11 +980,14 @@ final class SettingsView: NSView, NSTextFieldDelegate {
         let width = bounds.width
         let height = bounds.height
 
-        topBorder.frame = NSRect(x: 0, y: 0, width: width, height: 1)
-        scrollView.frame = NSRect(x: 0, y: 1, width: width, height: max(0, height - 1))
+        // Липкий футер внизу: результат проверки ключей и кнопки всегда на виду.
+        let footerHeight = footerView.height(for: width)
+        footerView.frame = NSRect(x: 0, y: height - footerHeight, width: width, height: footerHeight)
+        scrollView.frame = NSRect(x: 0, y: 0, width: width, height: max(0, height - footerHeight))
 
         let contentWidth = scrollView.contentSize.width
         let total = contentView.layoutBlocks(width: contentWidth)
         contentView.frame = NSRect(x: 0, y: 0, width: contentWidth, height: total)
+        footerView.needsLayout = true
     }
 }

@@ -53,11 +53,6 @@ struct AudioMathTests {
         #expect(AudioMath.peak([0.1, -0.7, 0.3]) == 0.7)
         #expect(AudioMath.peak([]) == 0)
     }
-
-    @Test func downmixAveragesChannels() {
-        let stereo: [Float] = [1, 0, 0.5, 0.5, -1, 1]
-        #expect(AudioMath.downmixStereo(stereo) == [0.5, 0.5, 0])
-    }
 }
 
 @Suite("AudioRingBuffer")

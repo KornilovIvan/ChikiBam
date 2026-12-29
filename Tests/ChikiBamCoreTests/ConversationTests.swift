@@ -128,28 +128,6 @@ struct ConversationTests {
 
     // MARK: - Тексты и действия блоков
 
-    @Test("copyText: ответ копирует talk-часть, частичный маркер не попадает")
-    func copyText() {
-        #expect(ConversationBlock.user(text: "What is TCP?", kind: .question).copyText == "What is TCP?")
-        #expect(ConversationBlock.skipped(text: "line", reason: "No answer needed").copyText == "line")
-        #expect(ConversationBlock.held(text: "So tell me").copyText == "So tell me")
-        #expect(ConversationBlock.error(text: "boom", retryQuestion: nil).copyText == "boom")
-        #expect(ConversationBlock.status(text: "Thinking…").copyText == nil)
-
-        let done = ConversationBlock.bot(id: 1, raw: "Say this.\n<<<SOLUTION>>>\ncode here", state: .done, retryable: false)
-        #expect(done.copyText == "Say this.")
-
-        // Недосказанный маркер прячется (`AnswerSplit.stripPartialMark`).
-        let partial = ConversationBlock.bot(id: 1, raw: "hello <<<SOLUT", state: .streaming, retryable: false)
-        #expect(partial.copyText == "hello")
-
-        // Только решение — копируем решение, пустой ответ — нечего копировать.
-        let solutionOnly = ConversationBlock.bot(id: 1, raw: "<<<SOLUTION>>>\nlet x = 1", state: .done, retryable: false)
-        #expect(solutionOnly.copyText == "let x = 1")
-        let empty = ConversationBlock.bot(id: 1, raw: "", state: .streaming, retryable: false)
-        #expect(empty.copyText == nil)
-    }
-
     @Test("answerAction: «Answer» только у skipped и ошибки с вопросом")
     func answerActions() {
         #expect(ConversationBlock.skipped(text: "We are a big company", reason: "No answer needed").answerAction
@@ -173,13 +151,13 @@ struct ConversationTests {
 
     // MARK: - Ссылки-чипы
 
-    @Test("Ссылки: round-trip retry/answer/copy")
+    @Test("Ссылки: round-trip retry/answer/solution")
     func linkRoundTrip() {
         let actions: [ConversationAction] = [
             .retry(id: 7),
             .answer(question: "Walk me through a time you had a conflict."),
             .answer(question: "Что такое TCP? & «кавычки» / 100% + emoji 🙂"),
-            .copy(text: "TCP is a protocol.\n\n- point one\n- point two"),
+            .solution(text: "let x = 1\nlet y = 2"),
         ]
         for action in actions {
             guard let url = ConversationLink.url(for: action) else {
@@ -201,17 +179,16 @@ struct ConversationTests {
         #expect(ConversationLink.action(from: URL(string: "chikibam://retry/abc")!) == nil)
         #expect(ConversationLink.action(from: URL(string: "chikibam://retry/")!) == nil)
         #expect(ConversationLink.action(from: URL(string: "chikibam://answer")!) == nil)
-        #expect(ConversationLink.action(from: URL(string: "chikibam://copy")!) == nil)
     }
 
-    @Test("Ссылки: пустой текст тоже переносится")
+    @Test("Ссылки: пустое решение тоже переносится")
     func linkEmptyText() {
-        let copy = ConversationAction.copy(text: "")
-        guard let url = ConversationLink.url(for: copy) else {
-            Issue.record("Нет URL для пустого copy")
+        let solution = ConversationAction.solution(text: "")
+        guard let url = ConversationLink.url(for: solution) else {
+            Issue.record("Нет URL для пустого solution")
             return
         }
-        #expect(ConversationLink.action(from: url) == copy)
+        #expect(ConversationLink.action(from: url) == solution)
     }
 
     // MARK: - Решение (шаг 24)

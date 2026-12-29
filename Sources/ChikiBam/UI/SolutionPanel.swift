@@ -34,7 +34,7 @@ final class SolutionPanel: NSView {
     var renderedText: String { textView.string }
 
     override init(frame frameRect: NSRect) {
-        textView = NSTextView(usingTextLayoutManager: true)
+        textView = TranscriptTextView.make(inset: SolutionPanel.bodyInset)
         super.init(frame: frameRect)
         configure()
     }
@@ -108,33 +108,6 @@ final class SolutionPanel: NSView {
         addSubview(scrollView)
 
         textView.frame = NSRect(x: 0, y: 0, width: scrollView.contentSize.width, height: 0)
-        textView.autoresizingMask = [.width]
-        textView.isEditable = false
-        textView.isSelectable = true
-        textView.isRichText = true
-        textView.drawsBackground = false
-        textView.backgroundColor = .clear
-        textView.textContainerInset = Self.bodyInset
-        textView.isAutomaticQuoteSubstitutionEnabled = false
-        textView.isAutomaticDataDetectionEnabled = false
-        textView.isAutomaticLinkDetectionEnabled = false
-        textView.isAutomaticTextReplacementEnabled = false
-        textView.isAutomaticSpellingCorrectionEnabled = false
-        textView.usesFontPanel = false
-        textView.usesFindBar = false
-        textView.isIncrementalSearchingEnabled = false
-        textView.allowsUndo = false
-        textView.isVerticallyResizable = true
-        textView.isHorizontallyResizable = false
-        textView.minSize = NSSize(width: 0, height: 0)
-        textView.maxSize = NSSize(
-            width: CGFloat.greatestFiniteMagnitude,
-            height: CGFloat.greatestFiniteMagnitude
-        )
-        textView.textContainer?.lineFragmentPadding = 0
-        textView.textContainer?.widthTracksTextView = true
-        textView.textContainer?.heightTracksTextView = false
-        textView.textContainer?.containerSize = NSSize(width: 0, height: CGFloat.greatestFiniteMagnitude)
         textView.selectedTextAttributes = [.backgroundColor: PanelTheme.selection]
         scrollView.documentView = textView
     }

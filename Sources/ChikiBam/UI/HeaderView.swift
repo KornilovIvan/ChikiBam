@@ -19,9 +19,19 @@ final class HeaderView: NSView {
     private let timeField = HeaderView.makeLabel(font: PanelTheme.mono(11))
     private let stealthField = HeaderView.makeLabel(font: PanelTheme.sans(11.5))
 
+    /// Ширина под системные кнопки окна (закрыть / zoom) в левом верхнем углу:
+    /// их правый край ≈ 61 pt, плюс зазор до точки статуса.
+    static let trafficLightsInset: CGFloat = 70
+
     private var lastSnapshot: Snapshot?
     private var dotLeadingToRoot: NSLayoutConstraint?
     private var dotLeadingToChats: NSLayoutConstraint?
+    private var chatsLeading: NSLayoutConstraint?
+    private var labelTop: NSLayoutConstraint?
+    private var labelCenter: NSLayoutConstraint?
+    private var subTop: NSLayoutConstraint?
+    private var subBottom: NSLayoutConstraint?
+    private var subVisible = false
 
     private struct Snapshot: Equatable {
         var label: String
@@ -82,6 +92,7 @@ final class HeaderView: NSView {
         labelField.textColor = snapshot.labelColor
         subField.stringValue = snapshot.sub
         subField.textColor = snapshot.subColor
+        setSubVisible(!snapshot.sub.isEmpty)
         timeField.stringValue = snapshot.time
         timeField.textColor = accent
         stealthField.stringValue = snapshot.stealth
@@ -106,6 +117,24 @@ final class HeaderView: NSView {
 
     // MARK: - Разметка
 
+    /// Отступ слева под системные кнопки окна: нужен, только когда шапка
+    /// упирается в левый край (сайдбар свёрнут).
+    func setLeadingInset(_ inset: CGFloat) {
+        chatsLeading?.constant = inset
+        dotLeadingToRoot?.constant = inset
+    }
+
+    /// Вторая строка есть — подпись уходит вверх (две строки), нет — по центру.
+    private func setSubVisible(_ visible: Bool) {
+        guard visible != subVisible else { return }
+        subVisible = visible
+        subField.isHidden = !visible
+        subTop?.isActive = visible
+        subBottom?.isActive = visible
+        labelTop?.isActive = visible
+        labelCenter?.isActive = !visible
+    }
+
     /// Показать/скрыть кнопку «Show chats» (она сдвигает точку статуса вправо).
     func setChatsButtonVisible(_ visible: Bool) {
         chatsButton.isHidden = !visible
@@ -125,11 +154,25 @@ final class HeaderView: NSView {
 
         let dotLeadingToRoot = dot.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12)
         let dotLeadingToChats = dot.leadingAnchor.constraint(equalTo: chatsButton.trailingAnchor, constant: 8)
+        let chatsLeading = chatsButton.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12)
         self.dotLeadingToRoot = dotLeadingToRoot
         self.dotLeadingToChats = dotLeadingToChats
+        self.chatsLeading = chatsLeading
+
+        // Две раскладки блока подписи: с второй строкой (подпись сверху) и без неё
+        // (подпись ровно по центру шапки). Переключает `setSubVisible(_:)`.
+        let labelTop = labelField.topAnchor.constraint(equalTo: topAnchor, constant: 7)
+        let labelCenter = labelField.centerYAnchor.constraint(equalTo: centerYAnchor)
+        let subTop = subField.topAnchor.constraint(equalTo: labelField.bottomAnchor, constant: 0)
+        let subBottom = subField.bottomAnchor.constraint(lessThanOrEqualTo: bottomAnchor, constant: -6)
+        self.labelTop = labelTop
+        self.labelCenter = labelCenter
+        self.subTop = subTop
+        self.subBottom = subBottom
+        subField.leadingAnchor.constraint(equalTo: labelField.leadingAnchor).isActive = true
 
         NSLayoutConstraint.activate([
-            chatsButton.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 12),
+            chatsLeading,
             chatsButton.centerYAnchor.constraint(equalTo: centerYAnchor),
             chatsButton.widthAnchor.constraint(equalToConstant: PanelTheme.iconButtonSize.width),
             chatsButton.heightAnchor.constraint(equalToConstant: PanelTheme.iconButtonSize.height),
@@ -140,10 +183,6 @@ final class HeaderView: NSView {
             dot.heightAnchor.constraint(equalToConstant: PanelTheme.dotSize),
 
             labelField.leadingAnchor.constraint(equalTo: dot.trailingAnchor, constant: 8),
-            labelField.topAnchor.constraint(equalTo: topAnchor, constant: 7),
-            subField.leadingAnchor.constraint(equalTo: labelField.leadingAnchor),
-            subField.topAnchor.constraint(equalTo: labelField.bottomAnchor, constant: 0),
-            subField.bottomAnchor.constraint(lessThanOrEqualTo: bottomAnchor, constant: -6),
 
             meter.leadingAnchor.constraint(equalTo: labelField.trailingAnchor, constant: 8),
             meter.centerYAnchor.constraint(equalTo: centerYAnchor),
@@ -168,6 +207,13 @@ final class HeaderView: NSView {
             hideButton.widthAnchor.constraint(equalToConstant: PanelTheme.iconButtonSize.width),
             hideButton.heightAnchor.constraint(equalToConstant: PanelTheme.iconButtonSize.height),
         ])
+
+        // Стартовое состояние: второй строки нет, подпись по центру шапки.
+        subField.isHidden = true
+        labelTop.isActive = false
+        labelCenter.isActive = true
+        // Стартуем как при свёрнутом сайдбаре — с отступом под кнопки окна.
+        setLeadingInset(Self.trafficLightsInset)
 
         // Справа плотная группа метр → таймер → stealth → кнопки; свободное место
         // забирает текстовый блок (как `.mic-text { flex: 1 }` в эталоне).

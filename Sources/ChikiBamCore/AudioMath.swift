@@ -36,14 +36,4 @@ public enum AudioMath {
         }
         return result
     }
-
-    /// Стерео (interleaved) → моно: (L + R) / 2.
-    public static func downmixStereo(_ interleaved: [Float]) -> [Float] {
-        let frames = interleaved.count / 2
-        var mono = [Float](repeating: 0, count: frames)
-        for i in 0..<frames {
-            mono[i] = (interleaved[2 * i] + interleaved[2 * i + 1]) / 2
-        }
-        return mono
-    }
 }

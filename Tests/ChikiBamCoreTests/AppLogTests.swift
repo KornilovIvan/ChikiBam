@@ -6,8 +6,7 @@ import Testing
 struct AppLogTests {
 
     private func makeTempLogURL() -> (dir: URL, url: URL) {
-        let dir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("chikibam-log-\(UUID().uuidString)", isDirectory: true)
+        let dir = makeTempDirectory("log")
         return (dir, dir.appendingPathComponent("nested/chikibam.log"))
     }
 

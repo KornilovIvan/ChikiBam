@@ -128,8 +128,6 @@ public final class LiveEngine {
     // MARK: - Состояние
 
     public var isProcessing: Bool { processing }
-    public var isTranscribing: Bool { transcribing }
-    public var queueCount: Int { queue.count }
     public var heldQuestion: String? { held?.text }
     public var currentMemory: LiveMemory { memory }
 
@@ -237,7 +235,7 @@ public final class LiveEngine {
         if summarizingGeneration == gen { summarizingGeneration = nil }
         guard gen == generation else { return }
         summaryFailedAt = deps.now()
-        emit(.diag("summary failed: \(Self.describe(error))"))
+        emit(.diag("summary failed: \(ErrorText.describe(error))"))
     }
 
     // MARK: - Тексты запроса
@@ -286,7 +284,7 @@ public final class LiveEngine {
                 }
                 self?.emit(.answerDone(id: id, question: question, text: text, parts: AnswerSplit.split(text)))
             } catch {
-                self?.emit(.answerFailed(id: id, question: question, message: Self.describe(error)))
+                self?.emit(.answerFailed(id: id, question: question, message: ErrorText.describe(error)))
             }
         }
     }
@@ -334,7 +332,7 @@ public final class LiveEngine {
                 transcribing = false
                 emit(.transcribing(false))
                 if error is CancellationError || Task.isCancelled { break }
-                emit(.error(Self.describe(error)))
+                emit(.error(ErrorText.describe(error)))
                 continue
             }
             transcribing = false
@@ -404,7 +402,7 @@ public final class LiveEngine {
             case .answer: return .answer
             }
         } catch {
-            emit(.diag("gate failed, answering: \(Self.describe(error))"))
+            emit(.diag("gate failed, answering: \(ErrorText.describe(error))"))
             return .answer
         }
     }
@@ -440,10 +438,4 @@ public final class LiveEngine {
         onEvent?(event)
     }
 
-    static func describe(_ error: Error) -> String {
-        if let localized = error as? LocalizedError, let description = localized.errorDescription {
-            return description
-        }
-        return String(describing: error)
-    }
 }

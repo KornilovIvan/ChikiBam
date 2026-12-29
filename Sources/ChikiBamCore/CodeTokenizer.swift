@@ -58,13 +58,6 @@ public struct CodeLanguageSpec: Equatable, Sendable {
     }
 }
 
-/// Блок разметки исходника контекста (для редактора с подсветкой фенсов).
-public enum SourceBlock: Equatable, Sendable {
-    case fence(String)
-    case prose([CodeToken])
-    case code(language: String, tokens: [CodeToken])
-}
-
 /// Подсветка кода (порт `lib/highlight.js`). Отдаёт токены, а не HTML.
 public enum CodeTokenizer {
     private static func words(_ list: String) -> Set<String> {
@@ -346,102 +339,5 @@ public enum CodeTokenizer {
 
         flushPlain()
         return tokens
-    }
-
-    // MARK: - Разметка исходника контекста (редактор)
-
-    /// Строка контекста вне фенса: заголовок — `.keyword`, `` `код` `` — `.string`.
-    public static func paintProseLine(_ line: String) -> [CodeToken] {
-        if line.range(of: #"^\s{0,3}#{1,6}\s+\S"#, options: .regularExpression) != nil {
-            return line.isEmpty ? [] : [CodeToken(kind: .keyword, text: line)]
-        }
-        let chars = Array(line)
-        var tokens: [CodeToken] = []
-        var plain = ""
-        var index = 0
-
-        func flush() {
-            if !plain.isEmpty {
-                tokens.append(CodeToken(kind: .plain, text: plain))
-                plain = ""
-            }
-        }
-
-        while index < chars.count {
-            if chars[index] == "`" {
-                var close: Int?
-                var probe = index + 1
-                while probe < chars.count {
-                    if chars[probe] == "`" {
-                        close = probe
-                        break
-                    }
-                    probe += 1
-                }
-                if let close {
-                    flush()
-                    tokens.append(CodeToken(kind: .string, text: String(chars[index...close])))
-                    index = close + 1
-                    continue
-                }
-            }
-            plain.append(chars[index])
-            index += 1
-        }
-        flush()
-        return tokens
-    }
-
-    /// Разметка исходника контекста: фенсы, заголовки, инлайн-код, подсветка внутри фенсов.
-    public static func paintSource(_ source: String) -> [SourceBlock] {
-        var blocks: [SourceBlock] = []
-        var inFence = false
-        var language = ""
-        var buffer: [String] = []
-
-        func flushFence() {
-            guard !buffer.isEmpty else { return }
-            blocks.append(.code(
-                language: language,
-                tokens: tokenize(buffer.joined(separator: "\n"), language: language)
-            ))
-            buffer = []
-        }
-
-        for line in source.components(separatedBy: "\n") {
-            if !inFence, let lang = fenceOpenLanguage(line) {
-                inFence = true
-                language = lang
-                blocks.append(.fence(line))
-                continue
-            }
-            if inFence, line.trimmed == "```" {
-                flushFence()
-                inFence = false
-                language = ""
-                blocks.append(.fence(line))
-                continue
-            }
-            if inFence {
-                buffer.append(line)
-                continue
-            }
-            blocks.append(.prose(paintProseLine(line)))
-        }
-        if inFence {
-            flushFence()
-        }
-        return blocks
-    }
-
-    /// Язык открывающей ограды ```` ```lang ```` (или пустая строка), иначе `nil`.
-    private static func fenceOpenLanguage(_ line: String) -> String? {
-        let trimmed = line.trimmed
-        guard trimmed.hasPrefix("```") else { return nil }
-        let rest = String(trimmed.dropFirst(3)).trimmed
-        let allowed = rest.allSatisfy { character in
-            character.isASCII && (character.isLetter || character.isNumber || "+#.-_".contains(character))
-        }
-        return allowed ? rest : nil
     }
 }

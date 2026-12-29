@@ -118,7 +118,6 @@ public enum ChatRequest {
     private static let otpm = try! NSRegularExpression(pattern: otpmPattern, options: [.caseInsensitive])
     private static let tooLarge = try! NSRegularExpression(pattern: tooLargePattern, options: [.caseInsensitive])
     private static let blockedPage = try! NSRegularExpression(pattern: blockedPagePattern, options: [.caseInsensitive])
-    private static let gateReply = try! NSRegularExpression(pattern: gateReplyPattern, options: [.caseInsensitive])
 
     // MARK: - Задержка повтора
 
@@ -339,11 +338,6 @@ public enum ChatRequest {
     }
 
     // MARK: - Прочее
-
-    /// Текст вопроса из payload (в эталоне — строка или `{ text }`).
-    public static func readAsk(_ text: String?) -> String {
-        text ?? ""
-    }
 
     /// Разбор ответа гейта: первое слово ANSWER/WAIT/SKIP, иначе `.answer`.
     public static func parseGateReply(_ reply: String) -> GateReply {

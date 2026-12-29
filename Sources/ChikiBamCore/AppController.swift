@@ -500,7 +500,7 @@ public final class AppController {
             liveEngine.rememberLine(transcript)
             answerFromTranscript(transcript)
         } catch {
-            let message = Self.describe(error)
+            let message = ErrorText.describe(error)
             let append = model.addError(message)
             chats.append(append)
             emit(.transcriptChanged)
@@ -611,7 +611,7 @@ public final class AppController {
 
     private func handleFailure(_ error: Error, id: Int) {
         _ = batcher.flush()
-        let message = Self.describe(error)
+        let message = ErrorText.describe(error)
         let stalled = Self.isStalledMessage(message)
         if let append = model.failed(id: id, message: message, retryable: stalled) {
             chats.append(append)
@@ -739,14 +739,6 @@ public final class AppController {
             deps.log(text)
         }
         onEvent?(event)
-    }
-
-    /// Текст ошибки для пользователя (`LocalizedError`, как `err.message` эталона).
-    static func describe(_ error: Error) -> String {
-        if let localized = error as? LocalizedError, let description = localized.errorDescription {
-            return description
-        }
-        return String(describing: error)
     }
 
     /// Обрыв стрима (как `stalled` в эталоне): можно повторить.

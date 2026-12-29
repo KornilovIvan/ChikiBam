@@ -78,6 +78,8 @@ final class PanelRootView: NSView {
         sidebar.isHidden = !visible
         sidebarWidth?.constant = visible ? PanelTheme.sidebarWidth : 0
         header.setChatsButtonVisible(!visible)
+        // Свёрнутый сайдбар открывает левый край окна — там системные кнопки.
+        header.setLeadingInset(visible ? 0 : HeaderView.trafficLightsInset)
     }
 
     /// Перечитать цвета и шрифты текущей темы (после `PanelTheme.apply`).

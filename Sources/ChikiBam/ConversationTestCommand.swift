@@ -7,38 +7,14 @@ import ChikiBamCore
 enum ConversationTestCommand {
     static func runIfRequested(_ arguments: [String]) async -> Int32? {
         guard arguments.contains("--conversation-test") else { return nil }
-        let pngBase = value(after: "--png", in: arguments)
-
-        let app = NSApplication.shared
-        app.setActivationPolicy(.accessory)
+        let pngBase = testArgument("--png", in: arguments)
 
         let size = OverlayGeometry.defaultSize
-        let root = PanelRootView(frame: NSRect(origin: .zero, size: size))
-        root.autoresizingMask = [.width, .height]
-        let window = NSWindow(
-            contentRect: NSRect(origin: .zero, size: size),
-            styleMask: [.borderless],
-            backing: .buffered,
-            defer: false
-        )
-        window.isOpaque = false
-        window.backgroundColor = .clear
-        window.hasShadow = false
-        window.contentView = root
-        window.setFrameOrigin(NSPoint(x: 80, y: 80))
-        window.orderFrontRegardless()
-        root.layoutSubtreeIfNeeded()
-        window.displayIfNeeded()
+        let (root, window) = TestWindow.make(size: size)
 
         let conversation = root.conversation
-        var failures = 0
-
-        func check(_ condition: Bool, _ message: String) {
-            if !condition {
-                failures += 1
-                print("conversation-test: FAIL \(message)")
-            }
-        }
+        let checks = TestChecks("conversation")
+        let check = checks.check
 
         var model = TranscriptModel()
 
@@ -55,11 +31,10 @@ enum ConversationTestCommand {
                     + " stuck=\(conversation.isStuckToBottom) ranges=[\(ranges)]"
             )
             if png, let pngBase {
-                if let file = writePNG(root, base: pngBase, name: name) {
+                if let file = writeTestPNG(root, base: pngBase, name: name) {
                     print("conversation-test: png \(file.path)")
                 } else {
-                    print("conversation-test: FAIL png \(name)")
-                    failures += 1
+                    checks.fail("png \(name)")
                 }
             }
         }
@@ -129,7 +104,7 @@ enum ConversationTestCommand {
         check(conversation.renderedText.contains("Why it matters"), "heading")
         check(conversation.renderedText.contains("•"), "bullet marker")
         check(conversation.renderedText.contains("let socket"), "code block")
-        check(conversation.renderedText.contains("Copy"), "copy chip")
+        check(!conversation.renderedText.contains("Copy"), "no Copy chip")
         check(conversation.isStuckToBottom, "stuck after long answer")
 
         // Верх ответа (заголовок/секция) — для визуальной сверки.
@@ -217,11 +192,10 @@ enum ConversationTestCommand {
         check(conversation.scrollView.contentView.bounds.origin.y == 0, "no autoscroll after user scroll")
 
         window.orderOut(nil)
-        print("conversation-test: failures=\(failures)")
-        return failures == 0 ? 0 : 1
+        return checks.finish()
     }
 
-    private static func writePNG(_ view: NSView, base: String, name: String) -> URL? {
+    private static func writeTestPNG(_ view: NSView, base: String, name: String) -> URL? {
         guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return nil }
         view.cacheDisplay(in: view.bounds, to: rep)
         guard let data = rep.representation(using: .png, properties: [:]) else { return nil }

@@ -5,10 +5,7 @@ import Testing
 @Suite("FileAPIKeyStore")
 struct FileAPIKeyStoreTests {
 
-    private func tempDir() -> URL {
-        FileManager.default.temporaryDirectory
-            .appendingPathComponent("chikibam-keys-\(UUID().uuidString)", isDirectory: true)
-    }
+    private func tempDir() -> URL { makeTempDirectory("keys") }
 
     @Test("Запись/чтение, права 0600")
     func roundTrip() throws {
@@ -58,8 +55,7 @@ struct APIKeyStoreFactoryTests {
 
     @Test("ad-hoc → файл, подписанный бинарь → Keychain")
     func picksStoreBySignature() throws {
-        let dir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("chikibam-factory-\(UUID().uuidString)", isDirectory: true)
+        let dir = makeTempDirectory("factory")
         defer { try? FileManager.default.removeItem(at: dir) }
 
         let dev = APIKeyStoreFactory.make(dataDirectory: dir, adHoc: true)
@@ -78,8 +74,7 @@ struct APIKeyStoreFactoryTests {
 
     @Test("Ad-hoc подписанная копия определяется как ad-hoc")
     func adHocSignedCopyIsDetected() throws {
-        let dir = FileManager.default.temporaryDirectory
-            .appendingPathComponent("chikibam-sign-\(UUID().uuidString)", isDirectory: true)
+        let dir = makeTempDirectory("sign")
         defer { try? FileManager.default.removeItem(at: dir) }
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let copy = dir.appendingPathComponent("ls-copy")

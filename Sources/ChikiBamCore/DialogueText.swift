@@ -24,6 +24,19 @@ public enum DialogueText {
         turns.map { ChatTurn(role: $0.role, text: LiveGate.clip($0.text)) }
     }
 
+    /// Общая шапка запроса: фоновый блок чата + конспект прошлых ответов.
+    private static func preamble(
+        context: String,
+        contextLimit: Int,
+        summary: String
+    ) -> (lines: [String], hasBackground: Bool) {
+        var lines: [String] = []
+        let block = contextBlock(context: context, contextLimit: contextLimit)
+        if !block.isEmpty { lines.append(block) }
+        if !summary.isEmpty { lines.append("Earlier in this interview:\n\(summary)") }
+        return (lines, !block.isEmpty || !summary.isEmpty)
+    }
+
     /// Запрос для ответа на последнюю реплику собеседника (Live).
     public static func text(
         focus: String = "",
@@ -32,11 +45,7 @@ public enum DialogueText {
         summary: String,
         turns: [ChatTurn]
     ) -> String {
-        var lines: [String] = []
-
-        let block = contextBlock(context: context, contextLimit: contextLimit)
-        if !block.isEmpty { lines.append(block) }
-        if !summary.isEmpty { lines.append("Earlier in this interview:\n\(summary)") }
+        var lines = preamble(context: context, contextLimit: contextLimit, summary: summary).lines
 
         let modelTurns = turnsForModel(turns)
         let last = (focus.isEmpty ? (modelTurns.last?.text ?? "") : focus).trimmed
@@ -80,14 +89,11 @@ public enum DialogueText {
         summary: String,
         turns: [ChatTurn]
     ) -> String {
-        var lines: [String] = []
-
-        let block = contextBlock(context: context, contextLimit: contextLimit)
-        if !block.isEmpty { lines.append(block) }
-        if !summary.isEmpty { lines.append("Earlier in this interview:\n\(summary)") }
+        let pre = preamble(context: context, contextLimit: contextLimit, summary: summary)
+        var lines = pre.lines
 
         let modelTurns = turnsForModel(turns)
-        if block.isEmpty && summary.isEmpty && modelTurns.isEmpty { return "" }
+        if !pre.hasBackground && modelTurns.isEmpty { return "" }
 
         if !modelTurns.isEmpty {
             lines.append("Conversation so far:")

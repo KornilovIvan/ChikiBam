@@ -481,17 +481,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         root.sidebar.update(chats: controller.chats.chats, activeID: controller.chats.activeID)
     }
 
-    /// Чипы в ленте: «Answer» (повтор вопроса/ответа), «Copy» и «Solution».
+    /// Чипы в ленте: «Answer» (повтор вопроса/ответа) и «Solution».
     private func handleConversationAction(_ action: ConversationAction) {
         switch action {
         case .retry(let id):
             appController?.retry(id: id)
         case .answer(let question):
             appController?.retry(question: question)
-        case .copy(let text):
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(text, forType: .string)
-            rootView?.showToast("Copied")
         case .solution(let text):
             let chatID = appController?.chats.activeID ?? ""
             let narrow = rootView?.stage.isNarrow ?? false

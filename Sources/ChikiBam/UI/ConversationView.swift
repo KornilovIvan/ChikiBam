@@ -13,13 +13,12 @@ final class ConversationView: NSView, NSTextViewDelegate {
     let scrollView = SmoothScrollView()
     let textView: NSTextView
 
-    /// Чипы «Answer» / «Copy» и переходы по ссылкам.
+    /// Чипы «Answer» / «Solution» и переходы по ссылкам.
     var onAction: ((ConversationAction) -> Void)?
     var styler = MarkdownStyler()
     /// Подсказка по хоткеям на пустом экране (эталон: `.hint` в `#output`).
     let hintView = HintView()
 
-    private let separator = NSView()
     private var blocks: [ConversationBlock] = []
     private var ranges: [NSRange] = []
     private var policy = AutoscrollPolicy()
@@ -30,7 +29,7 @@ final class ConversationView: NSView, NSTextViewDelegate {
     private var boundsObserver: NSObjectProtocol?
 
     override init(frame frameRect: NSRect) {
-        textView = NSTextView(usingTextLayoutManager: true)
+        textView = TranscriptTextView.make(inset: NSSize(width: 14, height: 6))
         super.init(frame: frameRect)
         configure()
     }
@@ -76,7 +75,6 @@ final class ConversationView: NSView, NSTextViewDelegate {
     /// Смена темы/размера шрифта: сбросить отрисованное, чтобы следующий
     /// `update(model:)` перерисовал ленту целиком с новыми атрибутами.
     func applyTheme() {
-        separator.layer?.backgroundColor = PanelTheme.line.cgColor
         styler = MarkdownStyler()
         textView.font = PanelTheme.sans(PanelTheme.fontSize)
         textView.textColor = PanelTheme.text
@@ -95,11 +93,6 @@ final class ConversationView: NSView, NSTextViewDelegate {
         translatesAutoresizingMaskIntoConstraints = false
         wantsLayer = true
 
-        separator.translatesAutoresizingMaskIntoConstraints = false
-        separator.wantsLayer = true
-        separator.layer?.backgroundColor = PanelTheme.line.cgColor
-        addSubview(separator)
-
         scrollView.translatesAutoresizingMaskIntoConstraints = false
         scrollView.drawsBackground = false
         scrollView.borderType = .noBorder
@@ -111,37 +104,10 @@ final class ConversationView: NSView, NSTextViewDelegate {
         addSubview(scrollView)
 
         textView.frame = NSRect(x: 0, y: 0, width: scrollView.contentSize.width, height: 0)
-        textView.autoresizingMask = [.width]
-        textView.isEditable = false
-        textView.isSelectable = true
-        textView.isRichText = true
-        textView.drawsBackground = false
-        textView.backgroundColor = .clear
-        textView.textContainerInset = NSSize(width: 14, height: 6)
-        textView.isAutomaticQuoteSubstitutionEnabled = false
-        textView.isAutomaticDataDetectionEnabled = false
-        textView.isAutomaticLinkDetectionEnabled = false
-        textView.isAutomaticTextReplacementEnabled = false
-        textView.isAutomaticSpellingCorrectionEnabled = false
-        textView.usesFontPanel = false
-        textView.usesFindBar = false
-        textView.isIncrementalSearchingEnabled = false
-        textView.allowsUndo = false
         textView.delegate = self
         // Чипы рисуем своими атрибутами (у ссылок нет подчёркивания и цвета ссылок).
         textView.linkTextAttributes = [:]
         textView.selectedTextAttributes = [.backgroundColor: PanelTheme.selection]
-        textView.isVerticallyResizable = true
-        textView.isHorizontallyResizable = false
-        textView.minSize = NSSize(width: 0, height: 0)
-        textView.maxSize = NSSize(
-            width: CGFloat.greatestFiniteMagnitude,
-            height: CGFloat.greatestFiniteMagnitude
-        )
-        textView.textContainer?.lineFragmentPadding = 0
-        textView.textContainer?.widthTracksTextView = true
-        textView.textContainer?.heightTracksTextView = false
-        textView.textContainer?.containerSize = NSSize(width: 0, height: CGFloat.greatestFiniteMagnitude)
         textView.defaultParagraphStyle = {
             let paragraph = NSMutableParagraphStyle()
             paragraph.lineHeightMultiple = 1.5
@@ -155,12 +121,7 @@ final class ConversationView: NSView, NSTextViewDelegate {
         addSubview(hintView)
 
         NSLayoutConstraint.activate([
-            separator.topAnchor.constraint(equalTo: topAnchor),
-            separator.leadingAnchor.constraint(equalTo: leadingAnchor),
-            separator.trailingAnchor.constraint(equalTo: trailingAnchor),
-            separator.heightAnchor.constraint(equalToConstant: 1),
-
-            scrollView.topAnchor.constraint(equalTo: separator.bottomAnchor),
+            scrollView.topAnchor.constraint(equalTo: topAnchor),
             scrollView.leadingAnchor.constraint(equalTo: leadingAnchor),
             scrollView.trailingAnchor.constraint(equalTo: trailingAnchor),
             scrollView.bottomAnchor.constraint(equalTo: bottomAnchor),
@@ -254,11 +215,11 @@ final class ConversationView: NSView, NSTextViewDelegate {
 
     override func layout() {
         super.layout()
-        // Подсказка прижата к верху ленты (под разделителем), не мешая скроллу.
+        // Подсказка прижата к верху ленты, не мешая скроллу.
         let hintHeight = hintView.requiredHeight(width: bounds.width)
         hintView.frame = NSRect(
             x: 0,
-            y: max(0, bounds.height - 1 - hintHeight),
+            y: max(0, bounds.height - hintHeight),
             width: bounds.width,
             height: hintHeight
         )

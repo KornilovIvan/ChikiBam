@@ -148,18 +148,4 @@ public struct SettingsForm: Equatable, Sendable {
         apply(to: &result)
         return result
     }
-
-    /// Размер шрифта строкой для подписи «16px».
-    public var fontSizeLabel: String { "\(Self.clampFont(fontSize))px" }
-
-    /// Подпись текущей темы для списка выбора.
-    public var themeLabel: String {
-        AppearanceTheme(rawOrDark: theme).label
-    }
-
-    /// Подпись текущего языка для списка выбора.
-    public var languageLabel: String {
-        let value = normalizedLanguage
-        return Self.languageOptions.first(where: { $0.value == value })?.label ?? value
-    }
 }

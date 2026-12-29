@@ -17,14 +17,12 @@ public enum ConversationBlock: Equatable, Sendable {
     case status(text: String)
 }
 
-/// Действие по чипу в сообщении («Answer», «Copy», «Solution», Retry).
+/// Действие по чипу в сообщении («Answer», «Solution», Retry).
 public enum ConversationAction: Equatable, Sendable {
     /// «Answer» у пропущенной реплики или ошибки — повторить вопрос.
     case answer(question: String)
     /// «Answer» у оборванного ответа — `AppController.retry(id:)`.
     case retry(id: Int)
-    /// «Copy» — скопировать текст сообщения в буфер.
-    case copy(text: String)
     /// «Solution» — открыть панель решения на этом сообщении.
     case solution(text: String)
 }
@@ -44,9 +42,6 @@ public enum ConversationLink {
         case .answer(let question):
             components.host = "answer"
             components.queryItems = [URLQueryItem(name: "q", value: question)]
-        case .copy(let text):
-            components.host = "copy"
-            components.queryItems = [URLQueryItem(name: "t", value: text)]
         case .solution(let text):
             components.host = "solution"
             components.queryItems = [URLQueryItem(name: "s", value: text)]
@@ -65,9 +60,6 @@ public enum ConversationLink {
         case "answer":
             guard let question = items.first(where: { $0.name == "q" })?.value else { return nil }
             return .answer(question: question)
-        case "copy":
-            guard let text = items.first(where: { $0.name == "t" })?.value else { return nil }
-            return .copy(text: text)
         case "solution":
             guard let text = items.first(where: { $0.name == "s" })?.value else { return nil }
             return .solution(text: text)
@@ -78,28 +70,6 @@ public enum ConversationLink {
 }
 
 public extension ConversationBlock {
-    /// Текст для «Copy»: у ответа — то, что видно в talk-части (без маркера
-    /// и решения), иначе сырой текст. У служебных строк копировать нечего.
-    var copyText: String? {
-        switch self {
-        case .user(let text, _):
-            return text
-        case .skipped(let text, _):
-            return text
-        case .held(let text):
-            return text
-        case .bot(_, let raw, _, _):
-            let parts = AnswerSplit.split(raw)
-            if !parts.say.isEmpty { return parts.say }
-            if !parts.solution.isEmpty { return parts.solution }
-            return raw.isEmpty ? nil : raw
-        case .error(let text, _):
-            return text
-        case .status:
-            return nil
-        }
-    }
-
     /// Кнопка «Answer» у пропущенной реплики / ошибки с вопросом.
     var answerAction: ConversationAction? {
         switch self {

@@ -43,23 +43,6 @@ struct CodeTokenizerTests {
         #expect(tokens.map(\.text).joined() == code)
     }
 
-    @Test("Редактор контекста: фенсы, заголовок, ключевые слова")
-    func paintsSourceFences() {
-        let blocks = CodeTokenizer.paintSource("# Title\n```go\nfunc Hi() {}\n```\n")
-        #expect(blocks.count == 5)
-        #expect(blocks[0] == .prose([CodeToken(kind: .keyword, text: "# Title")]))
-        #expect(blocks[1] == .fence("```go"))
-        if case .code(let language, let tokens) = blocks[2] {
-            #expect(language == "go")
-            #expect(tokens.contains(CodeToken(kind: .keyword, text: "func")))
-            #expect(tokens.contains(CodeToken(kind: .function, text: "Hi")))
-        } else {
-            Issue.record("expected code block, got \(blocks[2])")
-        }
-        #expect(blocks[3] == .fence("```"))
-        #expect(blocks[4] == .prose([]))
-    }
-
     // MARK: - Комментарии, строки, числа
 
     @Test("Комментарии: строка, блок, незакрытый блок, HTML")
@@ -141,60 +124,6 @@ struct CodeTokenizerTests {
         ])
         #expect(CodeTokenizer.tokenize("true", language: "json") == [CodeToken(kind: .keyword, text: "true")])
         #expect(CodeTokenizer.tokenize("# yaml comment", language: "yml") == [CodeToken(kind: .comment, text: "# yaml comment")])
-    }
-
-    // MARK: - Редактор контекста
-
-    @Test("paintProseLine: заголовок, инлайн-код, незакрытый бэктик")
-    func proseLines() {
-        #expect(CodeTokenizer.paintProseLine("# Title") == [CodeToken(kind: .keyword, text: "# Title")])
-        #expect(CodeTokenizer.paintProseLine("### Sub") == [CodeToken(kind: .keyword, text: "### Sub")])
-        #expect(CodeTokenizer.paintProseLine("text `code` more") == [
-            CodeToken(kind: .plain, text: "text "),
-            CodeToken(kind: .string, text: "`code`"),
-            CodeToken(kind: .plain, text: " more"),
-        ])
-        #expect(CodeTokenizer.paintProseLine("plain") == [CodeToken(kind: .plain, text: "plain")])
-        #expect(CodeTokenizer.paintProseLine("") == [])
-        // Незакрытый бэктик — это текст (в эталоне цикл зависал — исправлено).
-        #expect(CodeTokenizer.paintProseLine("a ` b") == [CodeToken(kind: .plain, text: "a ` b")])
-        // «#» без пробела — не заголовок.
-        #expect(CodeTokenizer.paintProseLine("#tag") == [CodeToken(kind: .plain, text: "#tag")])
-    }
-
-    @Test("paintSource: незакрытый фенс, закрытие с пробелами, пустой язык")
-    func sourceFences() {
-        let unclosed = CodeTokenizer.paintSource("```go\nfunc x()")
-        #expect(unclosed.count == 2)
-        #expect(unclosed[0] == .fence("```go"))
-        if case .code(let language, let tokens) = unclosed[1] {
-            #expect(language == "go")
-            #expect(tokens.contains(CodeToken(kind: .keyword, text: "func")))
-        } else {
-            Issue.record("expected code block")
-        }
-
-        let input = "a\n```py\nprint(1)\n  ```  \nb"
-        let blocks = CodeTokenizer.paintSource(input)
-        #expect(blocks.count == 5)
-        #expect(blocks[0] == .prose([CodeToken(kind: .plain, text: "a")]))
-        #expect(blocks[1] == .fence("```py"))
-        if case .code(let language, _) = blocks[2] {
-            #expect(language == "py")
-        } else {
-            Issue.record("expected code block")
-        }
-        #expect(blocks[3] == .fence("  ```  "))
-        #expect(blocks[4] == .prose([CodeToken(kind: .plain, text: "b")]))
-
-        // Ограда без языка.
-        let plainFence = CodeTokenizer.paintSource("```\nplain\n```")
-        #expect(plainFence.first == .fence("```"))
-        if case .code(let language, _) = plainFence[1] {
-            #expect(language == "")
-        } else {
-            Issue.record("expected code block")
-        }
     }
 
     @Test("Склейка токенов всегда равна исходнику")

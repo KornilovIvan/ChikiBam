@@ -5,22 +5,22 @@ import ChikiBamCore
 /// карточка 84 % × 80 % с заголовком, переключателем Write/Preview, полем
 /// в моно-шрифте, заметкой со счётчиком и кнопками Cancel/Save.
 @MainActor
-final class ContextSheetView: NSView, NSTextViewDelegate {
-    let titleLabel = NSTextField(labelWithString: "")
+final class ContextSheetView: SheetCardView, NSTextViewDelegate {
     let writeButton = PanelButton(title: "Write", style: .seg)
     let previewButton = PanelButton(title: "Preview", style: .seg)
-    let closeButton = PanelButton(title: "×", style: .small)
     let noteLabel = NSTextField(wrappingLabelWithString: ContextSheet.note)
     let countLabel = NSTextField(labelWithString: "0 / 16,000")
     let cancelButton = PanelButton(title: "Cancel", style: .ctl)
     let saveButton = PanelButton(title: "Save", style: .primary)
 
-    /// «Cancel» / «×» / Esc / клик по затемнению.
-    var onCancel: (() -> Void)?
+    /// «Cancel» / «×» / Esc / клик по затемнению (имя — как в эталоне).
+    var onCancel: (() -> Void)? {
+        get { onClose }
+        set { onClose = newValue }
+    }
     /// «Save»: аргумент — уже очищенный и обрезанный по лимиту текст.
     var onSave: ((String) -> Void)?
 
-    let card = FlippedView()
     private let switchBox = FlippedView()
     private let editorBox = NSView()
     let editorScroll = SmoothScrollView()
@@ -31,21 +31,14 @@ final class ContextSheetView: NSView, NSTextViewDelegate {
     private(set) var pane: ContextPane = .write
     private var limit = AppSettings.defaultContextLimit
     private var counter = ContextCounter(text: "", limit: AppSettings.defaultContextLimit)
-    private var appliedTheme = false
 
-    override var isFlipped: Bool { true }
-    override var acceptsFirstResponder: Bool { true }
+    override var cardHeightShare: CGFloat { 0.80 }
+    override var headHeight: CGFloat { 28 }
 
-    static let backdropInset: CGFloat = 16
-    static let cardWidthShare: CGFloat = 0.84
-    static let cardHeightShare: CGFloat = 0.80
-    static let cardPadding: CGFloat = 12
-    static let sectionGap: CGFloat = 8
-    static let headHeight: CGFloat = 28
     static let actionHeight: CGFloat = 32
 
     override init(frame frameRect: NSRect) {
-        preview = NSTextView(usingTextLayoutManager: true)
+        preview = TranscriptTextView.make(inset: NSSize(width: 2, height: 2))
         super.init(frame: frameRect)
         configure()
     }
@@ -102,12 +95,10 @@ final class ContextSheetView: NSView, NSTextViewDelegate {
     var displayedLimit: Int { limit }
 
     func applyTheme() {
-        card.layer?.backgroundColor = PanelTheme.background.cgColor
-        card.layer?.borderColor = PanelTheme.line2.cgColor
+        applySheetTheme()
         switchBox.layer?.backgroundColor = PanelTheme.surface2.cgColor
         editorBox.layer?.backgroundColor = PanelTheme.sunken.cgColor
         editorBox.layer?.borderColor = PanelTheme.line.cgColor
-        titleLabel.textColor = PanelTheme.text
         noteLabel.textColor = PanelTheme.muted
         refreshCounterColor()
         editor.font = PanelTheme.mono(13, weight: .regular)
@@ -115,7 +106,7 @@ final class ContextSheetView: NSView, NSTextViewDelegate {
         editor.insertionPointColor = PanelTheme.text
         editor.drawsBackground = false
         preview.backgroundColor = .clear
-        for button in [writeButton, previewButton, closeButton, cancelButton, saveButton] {
+        for button in [writeButton, previewButton, cancelButton, saveButton] {
             button.applyTheme()
         }
         if pane == .preview { renderPreview() }
@@ -125,27 +116,10 @@ final class ContextSheetView: NSView, NSTextViewDelegate {
     // MARK: - Разметка
 
     private func configure() {
-        wantsLayer = true
-        layer?.backgroundColor = NSColor(white: 0, alpha: 0.45).cgColor
-
-        card.wantsLayer = true
-        card.layer?.cornerRadius = 12
-        card.layer?.backgroundColor = PanelTheme.background.cgColor
-        card.layer?.borderWidth = 1
-        card.layer?.borderColor = PanelTheme.line2.cgColor
-        addSubview(card)
-
         switchBox.wantsLayer = true
         switchBox.layer?.cornerRadius = 8
         switchBox.layer?.backgroundColor = PanelTheme.surface2.cgColor
         card.addSubview(switchBox)
-
-        titleLabel.font = PanelTheme.sans(14, weight: .semibold)
-        titleLabel.textColor = PanelTheme.text
-        titleLabel.lineBreakMode = .byTruncatingTail
-        titleLabel.maximumNumberOfLines = 1
-        titleLabel.cell?.usesSingleLineMode = true
-        card.addSubview(titleLabel)
 
         for button in [writeButton, previewButton] {
             button.translatesAutoresizingMaskIntoConstraints = true
@@ -154,10 +128,6 @@ final class ContextSheetView: NSView, NSTextViewDelegate {
         writeButton.setOn(true)
         writeButton.onClick = { [weak self] in self?.showPane(.write) }
         previewButton.onClick = { [weak self] in self?.showPane(.preview) }
-
-        closeButton.translatesAutoresizingMaskIntoConstraints = true
-        closeButton.onClick = { [weak self] in self?.onCancel?() }
-        card.addSubview(closeButton)
 
         editorBox.wantsLayer = true
         editorBox.layer?.cornerRadius = 8
@@ -246,33 +216,6 @@ final class ContextSheetView: NSView, NSTextViewDelegate {
         previewScroll.autohidesScrollers = true
         previewScroll.scrollerStyle = .overlay
 
-        preview.autoresizingMask = [.width]
-        preview.isEditable = false
-        preview.isSelectable = true
-        preview.isRichText = true
-        preview.drawsBackground = false
-        preview.backgroundColor = .clear
-        preview.textContainerInset = NSSize(width: 2, height: 2)
-        preview.isAutomaticQuoteSubstitutionEnabled = false
-        preview.isAutomaticDataDetectionEnabled = false
-        preview.isAutomaticLinkDetectionEnabled = false
-        preview.isAutomaticTextReplacementEnabled = false
-        preview.isAutomaticSpellingCorrectionEnabled = false
-        preview.usesFontPanel = false
-        preview.usesFindBar = false
-        preview.isIncrementalSearchingEnabled = false
-        preview.allowsUndo = false
-        preview.isVerticallyResizable = true
-        preview.isHorizontallyResizable = false
-        preview.minSize = NSSize(width: 0, height: 0)
-        preview.maxSize = NSSize(
-            width: CGFloat.greatestFiniteMagnitude,
-            height: CGFloat.greatestFiniteMagnitude
-        )
-        preview.textContainer?.lineFragmentPadding = 0
-        preview.textContainer?.widthTracksTextView = true
-        preview.textContainer?.heightTracksTextView = false
-        preview.textContainer?.containerSize = NSSize(width: 0, height: CGFloat.greatestFiniteMagnitude)
         previewScroll.documentView = preview
         previewScroll.isHidden = true
     }
@@ -397,71 +340,22 @@ final class ContextSheetView: NSView, NSTextViewDelegate {
         refreshCounter()
     }
 
-    // MARK: - Мышь и клавиши
-
-    override func mouseDown(with event: NSEvent) {
-        let point = convert(event.locationInWindow, from: nil)
-        if !card.frame.contains(point) {
-            onCancel?()
-        } else {
-            super.mouseDown(with: event)
-        }
-    }
-
-    override func keyDown(with event: NSEvent) {
-        if event.keyCode == 53 {
-            onCancel?()
-            return
-        }
-        super.keyDown(with: event)
-    }
-
-    override func cancelOperation(_ sender: Any?) {
-        onCancel?()
-    }
-
     // MARK: - Раскладка
 
-    override func layout() {
-        super.layout()
-        let bounds = self.bounds
-        let maxWidth = max(0, bounds.width - Self.backdropInset * 2)
-        let maxHeight = max(0, bounds.height - Self.backdropInset * 2)
-        let cardWidth = min(maxWidth, (bounds.width * Self.cardWidthShare).rounded())
-        let cardHeight = min(maxHeight, (bounds.height * Self.cardHeightShare).rounded())
-        card.frame = NSRect(
-            x: ((bounds.width - cardWidth) / 2).rounded(),
-            y: ((bounds.height - cardHeight) / 2).rounded(),
-            width: cardWidth,
-            height: cardHeight
-        )
-        layoutCard()
-    }
-
-    private func layoutCard() {
+    override func layoutCard() {
         let width = card.bounds.width
         let height = card.bounds.height
         let pad = Self.cardPadding
         let gap = Self.sectionGap
-        let closeSize = closeButton.intrinsicContentSize
 
         // Шапка: заголовок | Write/Preview | ×
-        let headY = pad
-        closeButton.frame = NSRect(
-            x: width - pad - closeSize.width,
-            y: headY + ((Self.headHeight - closeSize.height) / 2).rounded(),
-            width: closeSize.width,
-            height: closeSize.height
-        )
         let writeSize = writeButton.intrinsicContentSize
         let previewSize = previewButton.intrinsicContentSize
         let switchWidth = writeSize.width + 2 + previewSize.width + 4
         let switchHeight = writeSize.height + 4
-        switchBox.frame = NSRect(
-            x: closeButton.frame.minX - gap - switchWidth,
-            y: headY + ((Self.headHeight - switchHeight) / 2).rounded(),
-            width: switchWidth,
-            height: switchHeight
+        layoutHead(
+            trailingControl: switchBox,
+            trailingSize: NSSize(width: switchWidth, height: switchHeight)
         )
         writeButton.frame = NSRect(x: 2, y: 2, width: writeSize.width, height: writeSize.height)
         previewButton.frame = NSRect(
@@ -469,14 +363,6 @@ final class ContextSheetView: NSView, NSTextViewDelegate {
             y: 2,
             width: previewSize.width,
             height: previewSize.height
-        )
-        let titleWidth = max(0, switchBox.frame.minX - gap - pad)
-        let titleHeight = ceil(titleLabel.attributedStringValue.size().height)
-        titleLabel.frame = NSRect(
-            x: pad,
-            y: headY + ((Self.headHeight - titleHeight) / 2).rounded(),
-            width: titleWidth,
-            height: titleHeight
         )
 
         // Низ: кнопки, над ними — заметка и счётчик.
@@ -511,7 +397,7 @@ final class ContextSheetView: NSView, NSTextViewDelegate {
         noteLabel.frame = NSRect(x: pad, y: metaY, width: noteWidth, height: noteHeight)
 
         // Тело: редактор или предпросмотр.
-        let bodyY = pad + Self.headHeight + gap
+        let bodyY = pad + headHeight + gap
         let bodyHeight = max(0, metaY - gap - bodyY)
         let bodyRect = NSRect(x: pad, y: bodyY, width: max(0, width - pad * 2), height: bodyHeight)
         editorBox.frame = bodyRect
