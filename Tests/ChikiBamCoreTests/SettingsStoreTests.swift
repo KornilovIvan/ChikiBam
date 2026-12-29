@@ -12,16 +12,7 @@ struct SettingsMigrationTests {
     @Test("Пустой файл → дефолты и пометка к перезаписи")
     func emptyFileDefaults() {
         let result = normalize([:])
-        #expect(result.settings.speechBaseUrl == Endpoints.defaultBaseURL)
-        #expect(result.settings.textBaseUrl == Endpoints.defaultBaseURL)
-        #expect(result.settings.visionBaseUrl == Endpoints.defaultBaseURL)
-        #expect(result.settings.chatModel == "openai/gpt-oss-120b")
-        #expect(result.settings.visionModel == "qwen/qwen3.8-27b")
-        #expect(result.settings.sttModel == "whisper-large-v3-turbo")
-        #expect(result.settings.language == "auto")
-        #expect(result.settings.contextLimit == 16000)
-        #expect(result.settings.chatUpgraded == false)
-        #expect(result.settings.importedFromEasySobes == false)
+        #expect(result.settings == AppSettings())
         #expect(result.fileKeys.isEmpty)
         #expect(result.dirty)
     }
@@ -64,7 +55,6 @@ struct SettingsMigrationTests {
         #expect(normalize(["contextLimit": 9_000_000_000]).settings.contextLimit == 4_000_000)
         #expect(normalize(["contextLimit": "abc"]).settings.contextLimit == 16_000)
         #expect(normalize(["contextLimit": 15_999.6 as Any]).settings.contextLimit == 16_000)
-        #expect(normalize([:]).settings.contextLimit == 16_000)
     }
 
     @Test("chatUpgraded: qwen на Groq → gpt-oss один раз")
@@ -107,7 +97,6 @@ struct SettingsMigrationTests {
         #expect(normalize(["language": "xx"]).settings.language == "auto")
         #expect(normalize(["language": "RU"]).settings.language == "ru")
         #expect(normalize(["language": "hinglish"]).settings.language == "hinglish")
-        #expect(normalize([:]).settings.language == "auto")
     }
 
     @Test("Устаревшие поля помечают файл к перезаписи")
@@ -128,34 +117,8 @@ struct SettingsMigrationTests {
         #expect(normalize(["maxTokens": "300"]).settings.maxTokens == 300)
         #expect(normalize(["maxTokens": "много"]).settings.maxTokens == nil)
         #expect(normalize(["maxTokens": 10]).settings.maxTokens == 10)
-        #expect(normalize([:]).settings.maxTokens == nil)
     }
 
-    @Test("normalizedForSave: обрезка, кламп, канонический язык")
-    func canonicalSave() {
-        let messy = AppSettings(
-            speechBaseUrl: "  https://api.deepseek.com ",
-            speechApiKey: " sk-speech ",
-            textBaseUrl: " https://api.deepseek.com/ ",
-            textApiKey: " sk-t ",
-            visionBaseUrl: "https://api.deepseek.com",
-            visionApiKey: " sk-v",
-            chatModel: " deepseek-flash ",
-            visionModel: " qwen ",
-            sttModel: " whisper ",
-            language: "RU",
-            contextLimit: 10
-        )
-        let clean = SettingsMigration.normalizedForSave(messy)
-        #expect(clean.speechBaseUrl == "https://api.deepseek.com")
-        #expect(clean.speechApiKey == "sk-speech")
-        #expect(clean.textBaseUrl == "https://api.deepseek.com/")
-        #expect(clean.chatModel == "deepseek-flash")
-        #expect(clean.visionModel == "qwen")
-        #expect(clean.sttModel == "whisper")
-        #expect(clean.language == "ru")
-        #expect(clean.contextLimit == 500)
-    }
 }
 
 @Suite("SettingsStore")

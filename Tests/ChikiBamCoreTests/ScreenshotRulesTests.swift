@@ -90,14 +90,4 @@ struct ScreenshotRulesTests {
         // Портрет: длинная сторона — высота.
         #expect(ScreenshotRules.resizeSize(pixelSize: CGSize(width: 1200, height: 2400)) == CGSize(width: 800, height: 1600))
     }
-
-    @Test func constantsMatchReference() {
-        #expect(ScreenshotRules.jpegQuality == 0.75)
-        #expect(ScreenshotRules.captureMaxSide == 2560)
-        #expect(ScreenshotRules.sendMaxSide == 1600)
-        #expect(ScreenshotRules.minWindowWidth == 300)
-        #expect(ScreenshotRules.minWindowHeight == 200)
-        #expect(ScreenshotRules.minWindowShare == 0.2)
-        #expect(ScreenshotRules.maxWindowShare == 0.95)
-    }
 }

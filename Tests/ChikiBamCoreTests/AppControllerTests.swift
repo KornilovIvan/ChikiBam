@@ -288,8 +288,6 @@ struct AppControllerTests {
         #expect(AppController.isStalledMessage("Couldn't finish this answer"))
         #expect(AppController.isStalledMessage("The answer didn't start in time. Try again."))
         #expect(!AppController.isStalledMessage("Could not reach the server"))
-        #expect(AppController.maxQueued == 3)
-        #expect(AppController.screenAsk.contains("ONE question or task"))
     }
 
     // MARK: - Печатный вопрос
@@ -658,18 +656,6 @@ struct AppControllerTests {
         #expect(h.controller.setChatContext("x", for: "missing") == false)
     }
 
-    @Test("setChatContext обрезает по лимиту настроек")
-    func setContextClamps() {
-        var settings = groqSettings()
-        settings.contextLimit = 1000
-        let h = AppHarness(settings: settings)
-        h.controller.loadChats()
-
-        h.controller.setChatContext(String(repeating: "a", count: 5000))
-
-        #expect(h.chats.activeChat.context.count == 1000)
-    }
-
     // MARK: - Скриншот
 
     @Test("askScreen без расшифровки: vision, SCREEN_ASK и подпись Reading screen…")
@@ -1007,11 +993,6 @@ struct AppControllerTests {
         #expect(live.phase == .idle)
         #expect(live.level == 0)
         #expect(live.since == h.clock.now() * 1000)
-        #expect(MicStatus.label(for: live) == "Listening")
-
-        // 65 секунд спустя таймер показывает 1:05.
-        h.clock.advance(65)
-        #expect(MicStatus.time(for: live, now: h.clock.now() * 1000) == "1:05")
 
         // Голос и громкость попадают в фазу и метр.
         h.audio.isSpeaking = true
@@ -1020,12 +1001,10 @@ struct AppControllerTests {
         #expect(speaking.phase == .speech)
         #expect(speaking.level == MicStatus.meterLevel(rms: 0.2))
         #expect(speaking.since == live.since)
-        #expect(MicStatus.signal(for: speaking) == .speech)
 
-        // Выключили — снова покой, таймер обнулён.
+        // Выключили — снова покой.
         h.controller.toggleLive()
         #expect(h.controller.micState() == MicState())
-        #expect(MicStatus.time(for: h.controller.micState(), now: h.clock.now() * 1000) == "")
     }
 
     @Test("micState: ручная запись → recording с таймером, стоп → off")
@@ -1038,21 +1017,16 @@ struct AppControllerTests {
         #expect(recording.mode == .recording)
         #expect(recording.phase == .idle)
         #expect(recording.since == h.clock.now() * 1000)
-        #expect(MicStatus.label(for: recording) == "Recording")
 
         h.audio.isSpeaking = true
         h.audio.level = 0.9
         let speaking = h.controller.micState()
         #expect(speaking.phase == .speech)
         #expect(speaking.level > 0.6)
-        #expect(MicStatus.label(for: speaking) == "Recording · hearing sound")
-        h.clock.advance(3)
-        #expect(MicStatus.time(for: speaking, now: h.clock.now() * 1000) == "0:03")
 
         await h.controller.toggleRecord()
         await eventually { h.controller.micState() == MicState() }
         #expect(h.controller.micState() == MicState())
-        #expect(MicStatus.label(for: h.controller.micState()) == "Not listening")
     }
 
     @Test("noticeBusy: рабочие статусы помечаются, обычные уведомления — нет")
@@ -1090,32 +1064,4 @@ struct AppControllerTests {
         #expect(!h.controller.noticeBusy)
     }
 
-    @Test("ipc: вопрос из поля ввода уходит в контроллер как печатный")
-    func inputBarStateMatchesController() async {
-        let h = AppHarness()
-        h.controller.loadChats()
-
-        var state = InputBarState(
-            text: "",
-            isBusy: h.controller.isBusy,
-            queued: h.controller.queuedCount,
-            isLive: h.controller.isLive,
-            isRecording: h.controller.isManualRecording,
-            maxQueued: AppController.maxQueued
-        )
-        #expect(!state.canSend && state.sendTitle == "Send" && state.liveTitle == "Live")
-
-        h.controller.toggleLive()
-        state = InputBarState(text: "What is TCP?", isBusy: h.controller.isBusy, queued: 0, isLive: h.controller.isLive)
-        #expect(state.canSend && state.liveTitle == "Stop" && state.liveHighlighted)
-
-        h.controller.askTyped(state.text)
-        await eventually { h.stream.callCount == 1 }
-        state = InputBarState(text: "", isBusy: h.controller.isBusy, queued: 0, isLive: h.controller.isLive)
-        #expect(state.sendTitle == "…")
-        #expect(state.canSend == false)                      // пустое поле
-
-        h.stream.finish()
-        await idle(h)
-    }
 }

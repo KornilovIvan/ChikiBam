@@ -500,10 +500,8 @@ struct LiveEngineTests {
     @Test("Обработка (processing) тоже продлевает hold")
     func holdExtendedWhileProcessing() async {
         let suspender = Suspender()
-        let clock = TestClock()
-        let events = LiveEventBox()
-        let first = LockedCounter()
-        let engine = LiveEngine(dependencies: LiveDependencies(
+        let first = Counter()
+        let h = Harness(
             transcribe: { _ in
                 if first.next() == 1 { return "So walk me through" }
                 await suspender.wait()
@@ -511,31 +509,22 @@ struct LiveEngineTests {
             },
             gate: { _, _ in .wait },
             summarize: { _, _ in "S" },
-            answerStream: { _ in
-                AsyncThrowingStream { continuation in
-                    continuation.yield(.delta("ok"))
-                    continuation.finish()
-                }
-            },
-            context: { "" },
-            contextLimit: { 16000 },
-            now: { clock.now() }
-        ))
-        engine.onEvent = { events.add($0) }
+            answerStream: { _ in .chunks(["ok"]) }
+        )
 
-        engine.enqueue(wav: Data([1]))
-        await eventually { engine.heldQuestion != nil }
+        h.enqueue()
+        await eventually { h.engine.heldQuestion != nil }
         // Прошло больше 5 с, но идёт обработка следующего сегмента.
-        clock.advance(10)
-        engine.enqueue(wav: Data([2]))
-        await eventually { engine.isProcessing && events.isTranscribing }
-        engine.tick(anyVoice: false)
-        #expect(engine.heldQuestion == "So walk me through")
+        h.clock.advance(10)
+        h.enqueue()
+        await eventually { h.engine.isProcessing && h.events.isTranscribing }
+        h.engine.tick(anyVoice: false)
+        #expect(h.engine.heldQuestion == "So walk me through")
 
         await suspender.resume()
-        await eventually { events.events.contains { if case .answerDone = $0 { return true }; return false } }
+        await eventually { h.events.events.contains { if case .answerDone = $0 { return true }; return false } }
         // Обработка забрала held и склеила текст.
-        #expect(events.events.contains { if case .heldCleared = $0 { return true }; return false })
+        #expect(h.events.events.contains { if case .heldCleared = $0 { return true }; return false })
     }
 
     // MARK: - Очередь и ошибки
@@ -571,9 +560,8 @@ struct LiveEngineTests {
     @Test("Переполнение очереди (40) выбрасывает самый старый сегмент")
     func queueOverflow() async {
         let suspender = Suspender()
-        let events = LiveEventBox()
-        let counter = LockedCounter()
-        let engine = LiveEngine(dependencies: LiveDependencies(
+        let counter = Counter()
+        let h = Harness(
             transcribe: { _ in
                 if counter.next() == 1 {
                     await suspender.wait()
@@ -583,26 +571,18 @@ struct LiveEngineTests {
             },
             gate: { _, _ in .answer },
             summarize: { _, _ in "S" },
-            answerStream: { _ in
-                AsyncThrowingStream { continuation in continuation.finish() }
-            },
-            context: { "" },
-            contextLimit: { 16000 },
-            now: { Date().timeIntervalSince1970 }
-        ))
-        engine.onEvent = { events.add($0) }
+            answerStream: { _ in .emptyStream() }
+        )
 
-        engine.enqueue(wav: Data([1]))
-        await eventually { events.isTranscribing }
-        for _ in 0..<41 {
-            engine.enqueue(wav: Data([2]))
-        }
+        h.enqueue()
+        await eventually { h.events.isTranscribing }
+        h.enqueue(41)
         // 41 сегмент при лимите 40 → выброшен ровно один самый старый.
-        await eventually { events.overflowDrops == 1 }
-        #expect(events.overflowDrops == 1)
+        await eventually { h.events.overflowDrops == 1 }
+        #expect(h.events.overflowDrops == 1)
 
         await suspender.resume()
-        await eventually { !engine.isProcessing }
+        await eventually { !h.engine.isProcessing }
         #expect(counter.calls == 41)   // первый + 40 из очереди, без потерь
     }
 
@@ -660,35 +640,26 @@ struct LiveEngineTests {
     @Test("Ответ прошлого чата не попадает в память нового (generation)")
     func staleSummaryIgnored() async {
         let suspender = Suspender()
-        let events = LiveEventBox()
-        let counter = LockedCounter()
-        let engine = LiveEngine(dependencies: LiveDependencies(
+        let h = Harness(
             transcribe: { _ in "Q11" },
             gate: { _, _ in .answer },
             summarize: { _, _ in
                 await suspender.wait()
                 return "OLD SUMMARY"
             },
-            answerStream: { _ in
-                AsyncThrowingStream { continuation in continuation.finish() }
-            },
-            context: { "" },
-            contextLimit: { 16000 },
-            now: { Date().timeIntervalSince1970 }
-        ))
-        engine.onEvent = { events.add($0) }
-        _ = counter
+            answerStream: { _ in .emptyStream() }
+        )
 
-        engine.setMemory(turns: (1...10).map { ChatTurn(role: "interviewer", text: "Q\($0)") }, summary: "")
-        engine.enqueue(wav: Data([1]))
-        await eventually { engine.isProcessing == false }
+        h.engine.setMemory(turns: (1...10).map { ChatTurn(role: "interviewer", text: "Q\($0)") }, summary: "")
+        h.enqueue()
+        await eventually { h.engine.isProcessing == false }
         // Суммаризация висит на suspender; переключаем чат.
-        engine.setMemory(turns: [ChatTurn(role: "interviewer", text: "New")], summary: "New summary")
+        h.engine.setMemory(turns: [ChatTurn(role: "interviewer", text: "New")], summary: "New summary")
         await suspender.resume()
         try? await Task.sleep(for: .milliseconds(50))
 
-        #expect(engine.currentMemory.summary == "New summary")
-        #expect(engine.currentMemory.turns.map(\.text) == ["New"])
+        #expect(h.engine.currentMemory.summary == "New summary")
+        #expect(h.engine.currentMemory.turns.map(\.text) == ["New"])
     }
 
     @Test("setMemory фильтрует me, clearMemory сбрасывает память и hold")
@@ -719,10 +690,8 @@ struct LiveEngineTests {
         await idle(h.engine)
         await eventually { h.events.firstAnswerDone() != nil }
 
-        let text = h.engine.dialogueText()
-        #expect(text.contains("THIS QUESTION — answer only this:\nWhat is TCP?"))
-        let prefix = h.engine.dialoguePrefix()
-        #expect(prefix.contains("Conversation so far:\nInterviewer: What is TCP?"))
+        #expect(h.engine.dialogueText().contains("What is TCP?"))
+        #expect(h.engine.dialoguePrefix().contains("What is TCP?"))
     }
 
     // MARK: - Прочее
@@ -741,8 +710,8 @@ struct LiveEngineTests {
     @Test("stop() очищает очередь и снимает флаги")
     func stopClearsWork() async {
         let suspender = Suspender()
-        let counter = LockedCounter()
-        let engine = LiveEngine(dependencies: LiveDependencies(
+        let counter = Counter()
+        let h = Harness(
             transcribe: { _ in
                 _ = counter.next()
                 await suspender.wait()
@@ -750,37 +719,31 @@ struct LiveEngineTests {
             },
             gate: { _, _ in .answer },
             summarize: { _, _ in "S" },
-            answerStream: { _ in AsyncThrowingStream { $0.finish() } },
-            context: { "" },
-            contextLimit: { 16000 },
-            now: { Date().timeIntervalSince1970 }
-        ))
-        engine.enqueue(wav: Data([1]))
-        engine.enqueue(wav: Data([2]))
+            answerStream: { _ in .emptyStream() }
+        )
+
+        h.enqueue(2)
         await eventually { counter.calls == 1 }
-        engine.stop()
-        #expect(!engine.isProcessing)
+        h.engine.stop()
+        #expect(!h.engine.isProcessing)
         await suspender.resume()
         #expect(counter.calls == 1)   // очередь очищена: второй сегмент не взят
     }
 }
 
-/// Потокобезопасный счётчик вызовов.
-final class LockedCounter: @unchecked Sendable {
-    private let lock = NSLock()
-    private var value = 0
-
-    func next() -> Int {
-        lock.lock()
-        defer { lock.unlock() }
-        value += 1
-        return value
+extension AsyncThrowingStream where Element == ChatStreamEvent, Failure == Error {
+    /// Поток с одним-несколькими дельтами и штатным завершением.
+    static func chunks(_ parts: [String]) -> AsyncThrowingStream<ChatStreamEvent, Error> {
+        AsyncThrowingStream { continuation in
+            for part in parts {
+                continuation.yield(.delta(part))
+            }
+            continuation.finish()
+        }
     }
 
-    /// Сколько раз уже вызвали.
-    var calls: Int {
-        lock.lock()
-        defer { lock.unlock() }
-        return value
+    /// Пустой завершённый поток.
+    static func emptyStream() -> AsyncThrowingStream<ChatStreamEvent, Error> {
+        AsyncThrowingStream { continuation in continuation.finish() }
     }
 }

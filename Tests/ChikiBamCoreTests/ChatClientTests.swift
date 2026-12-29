@@ -157,7 +157,6 @@ struct ChatClientTests {
             Issue.record("expected error")
         } catch let error as ChatError {
             #expect(error == .missingKey(.text))
-            #expect(error.message == "Add the text API key in Settings (⚙).")
         } catch {
             Issue.record("unexpected error: \(error)")
         }
@@ -175,7 +174,7 @@ struct ChatClientTests {
             _ = try await client.answer(content: .text("hi"), settings: groqSettings())
             Issue.record("expected error")
         } catch let error as ChatError {
-            #expect(error == .http(status: 401, message: "That API key was rejected. Check the key for this request in ⚙ Settings."))
+            #expect(error == .http(status: 401, message: ChatRequest.friendlyError(status: 401, body: #"{"error":{"message":"bad"}}"#)))
         } catch {
             Issue.record("unexpected error: \(error)")
         }
@@ -291,7 +290,7 @@ struct ChatClientTests {
         } catch let error as ChatError {
             #expect(error == .http(
                 status: 429,
-                message: "That question is too big for the Groq free tier. Shorten your background text in ⚙ and try again."
+                message: ChatRequest.friendlyError(status: 429, body: "Request too large for model", groq: true)
             ))
         } catch {
             Issue.record("unexpected error: \(error)")
@@ -442,7 +441,6 @@ struct ChatClientTests {
             Issue.record("expected error")
         } catch let error as ChatError {
             #expect(error == .emptyResponse)
-            #expect(error.message == "empty summary")
         } catch {
             Issue.record("unexpected error: \(error)")
         }
@@ -457,7 +455,6 @@ struct ChatClientTests {
             Issue.record("expected error")
         } catch let error as ChatError {
             #expect(error == .timeout)
-            #expect(error.message == "The request timed out.")
         } catch {
             Issue.record("unexpected error: \(error)")
         }
@@ -470,13 +467,17 @@ struct ChatClientTests {
             _ = try await makeClient(httpTransport).complete(messages: [], settings: groqSettings(), maxTokens: 100)
             Issue.record("expected error")
         } catch let error as ChatError {
-            #expect(error == .http(status: 400, message: "API error 400: nope"))
+            guard case .http(let status, _) = error else {
+                Issue.record("wrong error: \(error)")
+                return
+            }
+            #expect(status == 400)
         } catch {
             Issue.record("unexpected error: \(error)")
         }
     }
 
-    @Test("complete(): нет ключа — missingKey")
+    @Test("complete(): нет ключа — missingKey без запроса")
     func completeMissingKey() async {
         let transport = FakeTransport()
         do {

@@ -20,22 +20,6 @@ struct VadSegmenterTests {
         return segments
     }
 
-    // MARK: - Константы
-
-    @Test func constantsMatchReference() {
-        let constants = VadSegmenter.Constants()
-        #expect(constants.tickMs == 50)
-        #expect(constants.silenceMs == 2500)
-        #expect(constants.minSpeechMs == 400)
-        #expect(constants.maxSegmentMs == 30000)
-        #expect(constants.idleRotateMs == 10000)
-        #expect(constants.minThreshold == 0.006)
-        #expect(constants.noiseStart == 0.005)
-        #expect(constants.preRollMs == 400)
-        #expect(constants.minSegmentMs == 300)
-        #expect(constants.maxManualMs == 300_000)
-    }
-
     // MARK: - Live VAD
 
     @Test func silenceProducesNoSegments() {

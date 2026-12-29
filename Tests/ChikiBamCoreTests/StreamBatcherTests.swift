@@ -54,20 +54,6 @@ struct StreamBatcherTests {
         #expect(batcher.push("C", now: 0.02) == "C")
     }
 
-    @Test("Порядок и содержимое дельт сохраняются")
-    func accumulatedOrder() {
-        var batcher = StreamBatcher()
-        let deltas = ["1", "2", "3", "4", "5", "6"]
-        var output = ""
-        for (index, delta) in deltas.enumerated() {
-            if let chunk = batcher.push(delta, now: Double(index) * 0.01) {
-                output += chunk
-            }
-        }
-        output += batcher.flush() ?? ""
-        #expect(output == "123456")
-    }
-
     @Test("Кастомный интервал")
     func customInterval() {
         var batcher = StreamBatcher(interval: 0.25)

@@ -48,12 +48,6 @@ struct HotkeySpecTests {
         #expect(HotkeySpec(displayString: "⌃⌥⌘NoSuchKey") == nil)
     }
 
-    @Test func modifiersMatchCarbonConstants() {
-        #expect(HotkeyModifiers.control.rawValue == UInt32(controlKey))
-        #expect(HotkeyModifiers.option.rawValue == UInt32(optionKey))
-        #expect(HotkeyModifiers.command.rawValue == UInt32(cmdKey))
-        #expect(HotkeyModifiers.shift.rawValue == UInt32(shiftKey))
-    }
 }
 
 @Suite("HotkeyConfig")

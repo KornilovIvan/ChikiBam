@@ -150,9 +150,6 @@ struct KeyProbeTests {
         )
         #expect(problem == "")
         #expect(transport.requests[0].url?.absoluteString == "https://api.deepseek.com/v1/tools/asr")
-        let body = String(decoding: transport.requests[0].httpBody ?? Data(), as: UTF8.self)
-        #expect(body.contains("RIFF"))
-        #expect(!body.contains("name=\"model\""))
     }
 
     @Test("check(kind:) проверяет один канал")

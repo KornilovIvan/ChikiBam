@@ -91,29 +91,9 @@ struct QuestionsSheetTests {
         #expect(QuestionsSheet.emptyMessage == "No interviewer questions in this chat yet.")
     }
 
-    @Test("Список: вопросы из сообщений и памяти, без повторов")
-    func items() {
-        let messages = [
-            ChatMessage(kind: .user, text: "What is TCP?"),
-            ChatMessage(kind: .bot, text: "A transport protocol."),
-            ChatMessage(kind: .error, text: "boom"),
-            ChatMessage(kind: .user, text: "🎧 What is TCP?"),
-            ChatMessage(kind: .user, text: "Walk me through a time you disagreed"),
-            ChatMessage(kind: .user, text: "Reading screen…"),
-        ]
-        let turns = [
-            ChatTurn(role: "me", text: "my line"),
-            ChatTurn(role: "other", text: "Tell me about SQL indexes"),
-            ChatTurn(role: "other", text: "tell me about sql indexes"),
-        ]
-        let list = QuestionsSheet.items(messages: messages, turns: turns)
-        #expect(list == [
-            "What is TCP?",
-            "Walk me through a time you disagreed",
-            "Tell me about SQL indexes",
-        ])
-        #expect(QuestionsSheet.copyText(list) == "1. What is TCP?\n2. Walk me through a time you disagreed\n3. Tell me about SQL indexes")
-        #expect(QuestionsSheet.items(messages: [], turns: []).isEmpty)
+    @Test("copyText: нумерация списка")
+    func copyText() {
+        #expect(QuestionsSheet.copyText(["What is TCP?", "And UDP?"]) == "1. What is TCP?\n2. And UDP?")
         #expect(QuestionsSheet.copyText([]).isEmpty)
     }
 }

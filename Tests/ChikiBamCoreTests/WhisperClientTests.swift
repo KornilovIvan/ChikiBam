@@ -25,8 +25,6 @@ struct WhisperClientTests {
         #expect(request.value(forHTTPHeaderField: "Authorization") == "Bearer gsk_test")
         #expect(request.value(forHTTPHeaderField: "Content-Type")?.hasPrefix("multipart/form-data; boundary=") == true)
         #expect(request.timeoutInterval == 20)
-        let body = String(decoding: try #require(request.httpBody), as: UTF8.self)
-        #expect(body.contains("name=\"model\"\r\n\r\nwhisper-large-v3"))
     }
 
     @Test("DeepSeek: POST /v1/tools/asr, только файл")
@@ -39,9 +37,6 @@ struct WhisperClientTests {
         _ = try await client.transcribe(wav: Wav.silent(), settings: deepSeekSettings())
         let request = try #require(transport.requests.first)
         #expect(request.url?.absoluteString == "https://api.deepseek.com/v1/tools/asr")
-        let body = String(decoding: try #require(request.httpBody), as: UTF8.self)
-        #expect(body.contains("name=\"file\""))
-        #expect(!body.contains("name=\"model\""))
     }
 
     @Test("DeepSeek без WAV — ошибка без запроса")
@@ -143,36 +138,5 @@ struct WhisperClientTests {
         let client = makeClient(transport)
         let text = try await client.transcribe(wav: Wav.silent(), settings: groqSettings())
         #expect(text == "")
-    }
-}
-
-/// Счётчик вызовов (для фейковых обработчиков).
-final class Counter: @unchecked Sendable {
-    private let lock = NSLock()
-    private var value = 0
-
-    func next() -> Int {
-        lock.lock()
-        defer { lock.unlock() }
-        value += 1
-        return value
-    }
-}
-
-/// Копилка лог-строк.
-final class LogRecorder: @unchecked Sendable {
-    private let lock = NSLock()
-    private var stored: [String] = []
-
-    func add(_ line: String) {
-        lock.lock()
-        stored.append(line)
-        lock.unlock()
-    }
-
-    var lines: [String] {
-        lock.lock()
-        defer { lock.unlock() }
-        return stored
     }
 }

@@ -32,6 +32,20 @@ struct WavTests {
     @Test func decodeRejectsGarbage() {
         #expect(Wav.decode(Data()) == nil)
         #expect(Wav.decode(Data("not a wav file at all, definitely".utf8)) == nil)
+        #expect(Wav.isWav(Data("webm".utf8)) == false)
+    }
+
+    @Test func silentWavIs16kMonoPcm() throws {
+        let data = Wav.silent(seconds: 0.1, sampleRate: 16000)
+        #expect(Wav.isWav(data))
+        #expect(data.subdata(in: 20..<22) == Data([1, 0]))   // PCM
+        #expect(data.subdata(in: 22..<24) == Data([1, 0]))   // mono
+
+        let decoded = try #require(Wav.decode(data))
+        #expect(decoded.sampleRate == 16000)
+        #expect(decoded.channels == 1)
+        #expect(decoded.samples.count == 1600)
+        #expect(decoded.samples.allSatisfy { $0 == 0 })
     }
 }
 

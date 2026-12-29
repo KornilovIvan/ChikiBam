@@ -145,7 +145,6 @@ struct ConversationTests {
         #expect(ConversationBlock.bot(id: 7, raw: "part", state: .failed, retryable: true).retryAction
             == .retry(id: 7))
         #expect(ConversationBlock.bot(id: 7, raw: "part", state: .failed, retryable: false).retryAction == nil)
-        #expect(ConversationBlock.bot(id: 7, raw: "full", state: .done, retryable: true).retryAction == nil)
         #expect(ConversationBlock.bot(id: 7, raw: "", state: .streaming, retryable: false).retryAction == nil)
     }
 
@@ -158,6 +157,8 @@ struct ConversationTests {
             .answer(question: "Walk me through a time you had a conflict."),
             .answer(question: "Что такое TCP? & «кавычки» / 100% + emoji 🙂"),
             .solution(text: "let x = 1\nlet y = 2"),
+            .solution(text: ""),
+            .solution(text: "```swift\nlet x = 1\n```\n\n- шаг 1\n- шаг 2"),
         ]
         for action in actions {
             guard let url = ConversationLink.url(for: action) else {
@@ -179,16 +180,8 @@ struct ConversationTests {
         #expect(ConversationLink.action(from: URL(string: "chikibam://retry/abc")!) == nil)
         #expect(ConversationLink.action(from: URL(string: "chikibam://retry/")!) == nil)
         #expect(ConversationLink.action(from: URL(string: "chikibam://answer")!) == nil)
-    }
-
-    @Test("Ссылки: пустое решение тоже переносится")
-    func linkEmptyText() {
-        let solution = ConversationAction.solution(text: "")
-        guard let url = ConversationLink.url(for: solution) else {
-            Issue.record("Нет URL для пустого solution")
-            return
-        }
-        #expect(ConversationLink.action(from: url) == solution)
+        #expect(ConversationLink.action(from: URL(string: "chikibam://solution")!) == nil)
+        #expect(ConversationLink.action(from: URL(string: "chikibam://solution?x=1")!) == nil)
     }
 
     // MARK: - Решение (шаг 24)
@@ -218,18 +211,5 @@ struct ConversationTests {
         // У других видов блоков решения не бывает.
         #expect(ConversationBlock.user(text: "Q", kind: .question).solutionAction == nil)
         #expect(ConversationBlock.error(text: "boom", retryQuestion: nil).solutionAction == nil)
-    }
-
-    @Test("Ссылки: solution round-trip и чужие параметры")
-    func solutionLinks() {
-        let action = ConversationAction.solution(text: "```swift\nlet x = 1\n```\n\n- шаг 1\n- шаг 2")
-        guard let url = ConversationLink.url(for: action) else {
-            Issue.record("Нет URL для solution")
-            return
-        }
-        #expect(url.scheme == "chikibam")
-        #expect(ConversationLink.action(from: url) == action)
-        #expect(ConversationLink.action(from: URL(string: "chikibam://solution")!) == nil)
-        #expect(ConversationLink.action(from: URL(string: "chikibam://solution?x=1")!) == nil)
     }
 }

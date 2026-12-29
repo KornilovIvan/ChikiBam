@@ -127,3 +127,41 @@ func deepSeekSettings(key: String = "sk-test", language: String = "ru") -> AppSe
         language: language
     )
 }
+
+/// Потокобезопасный счётчик вызовов (для фейковых обработчиков).
+final class Counter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value = 0
+
+    func next() -> Int {
+        lock.lock()
+        defer { lock.unlock() }
+        value += 1
+        return value
+    }
+
+    /// Сколько раз уже вызвали.
+    var calls: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return value
+    }
+}
+
+/// Копилка лог-строк.
+final class LogRecorder: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored: [String] = []
+
+    func add(_ line: String) {
+        lock.lock()
+        stored.append(line)
+        lock.unlock()
+    }
+
+    var lines: [String] {
+        lock.lock()
+        defer { lock.unlock() }
+        return stored
+    }
+}

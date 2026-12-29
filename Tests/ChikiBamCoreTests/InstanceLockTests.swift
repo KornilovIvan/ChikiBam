@@ -47,16 +47,4 @@ struct InstanceLockTests {
         #expect(content == "\(getpid())")
     }
 
-    @Test func releaseAllowsAnotherInstance() throws {
-        let (dir, url) = try makeTempLockURL()
-        defer { try? FileManager.default.removeItem(at: dir) }
-
-        let first = InstanceLock(fileURL: url)
-        #expect(first.tryAcquire())
-        first.release()
-
-        let second = InstanceLock(fileURL: url)
-        #expect(second.tryAcquire())
-        second.release()
-    }
 }

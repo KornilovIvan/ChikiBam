@@ -7,6 +7,16 @@ struct EasySobesImporterTests {
 
     private func makeTempDir(_ tag: String) -> URL { makeTempDirectory("import-\(tag)") }
 
+    /// Две временные папки (наша и EasySobes); `cleanup` удаляет обе.
+    private func makeDirs() -> (ours: URL, legacy: URL, cleanup: () -> Void) {
+        let ours = makeTempDir("ours")
+        let legacy = makeTempDir("legacy")
+        return (ours, legacy, {
+            try? FileManager.default.removeItem(at: ours)
+            try? FileManager.default.removeItem(at: legacy)
+        })
+    }
+
     private func write(_ object: Any, to url: URL) throws {
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
         try JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted]).write(to: url)
@@ -19,12 +29,8 @@ struct EasySobesImporterTests {
 
     @Test("Импортирует настройки, ключи, чаты и заметку профиля")
     func importsEverything() throws {
-        let ours = makeTempDir("ours")
-        let legacy = makeTempDir("legacy")
-        defer {
-            try? FileManager.default.removeItem(at: ours)
-            try? FileManager.default.removeItem(at: legacy)
-        }
+        let (ours, legacy, cleanup) = makeDirs()
+        defer { cleanup() }
 
         try write([
             "baseUrl": "https://api.groq.com/openai/v1",
@@ -97,12 +103,8 @@ struct EasySobesImporterTests {
 
     @Test("Повторный запуск не переимпортирует")
     func noReimport() throws {
-        let ours = makeTempDir("ours")
-        let legacy = makeTempDir("legacy")
-        defer {
-            try? FileManager.default.removeItem(at: ours)
-            try? FileManager.default.removeItem(at: legacy)
-        }
+        let (ours, legacy, cleanup) = makeDirs()
+        defer { cleanup() }
         try write(["apiKey": "gsk_old"], to: legacy.appendingPathComponent(AppInfo.settingsFileName))
 
         let keyStore = MemoryAPIKeyStore()
@@ -112,16 +114,24 @@ struct EasySobesImporterTests {
         let second = EasySobesImporter.importIfNeeded(dataDirectory: ours, legacyDirectory: legacy, keyStore: keyStore)
         #expect(second.didImport == false)
         #expect(second.reason == "already has data")
+
+        // Файл у нас уже есть (даже пустой) — импорт не выполняется и без первого запуска.
+        let fresh = makeDirs()
+        defer { fresh.cleanup() }
+        try write([String: Any](), to: fresh.ours.appendingPathComponent(AppInfo.settingsFileName))
+        let skipped = EasySobesImporter.importIfNeeded(
+            dataDirectory: fresh.ours,
+            legacyDirectory: fresh.legacy,
+            keyStore: MemoryAPIKeyStore()
+        )
+        #expect(skipped.didImport == false)
+        #expect(skipped.reason == "already has data")
     }
 
     @Test("Нет данных EasySobes — ничего не делаем")
     func noLegacyData() throws {
-        let ours = makeTempDir("ours")
-        let legacy = makeTempDir("legacy")
-        defer {
-            try? FileManager.default.removeItem(at: ours)
-            try? FileManager.default.removeItem(at: legacy)
-        }
+        let (ours, legacy, cleanup) = makeDirs()
+        defer { cleanup() }
         let summary = EasySobesImporter.importIfNeeded(
             dataDirectory: ours,
             legacyDirectory: legacy,
@@ -132,34 +142,10 @@ struct EasySobesImporterTests {
         #expect(!FileManager.default.fileExists(atPath: ours.appendingPathComponent(AppInfo.settingsFileName).path))
     }
 
-    @Test("Свои данные уже есть — импорт не выполняется")
-    func skipWhenOursExist() throws {
-        let ours = makeTempDir("ours")
-        let legacy = makeTempDir("legacy")
-        defer {
-            try? FileManager.default.removeItem(at: ours)
-            try? FileManager.default.removeItem(at: legacy)
-        }
-        try write(["apiKey": "gsk_old"], to: legacy.appendingPathComponent(AppInfo.settingsFileName))
-        try write([String: Any](), to: ours.appendingPathComponent(AppInfo.settingsFileName))
-
-        let summary = EasySobesImporter.importIfNeeded(
-            dataDirectory: ours,
-            legacyDirectory: legacy,
-            keyStore: MemoryAPIKeyStore()
-        )
-        #expect(summary.didImport == false)
-        #expect(summary.reason == "already has data")
-    }
-
     @Test("Только настройки без чатов — чатовый файл не создаётся")
     func settingsOnly() throws {
-        let ours = makeTempDir("ours")
-        let legacy = makeTempDir("legacy")
-        defer {
-            try? FileManager.default.removeItem(at: ours)
-            try? FileManager.default.removeItem(at: legacy)
-        }
+        let (ours, legacy, cleanup) = makeDirs()
+        defer { cleanup() }
         try write(["apiKey": "gsk_old", "language": "en"], to: legacy.appendingPathComponent(AppInfo.settingsFileName))
 
         let keyStore = MemoryAPIKeyStore()
@@ -179,12 +165,8 @@ struct EasySobesImporterTests {
 
     @Test("Старые чаты без полей не роняют импорт, лишние отрезаются")
     func tolerantLegacyChats() throws {
-        let ours = makeTempDir("ours")
-        let legacy = makeTempDir("legacy")
-        defer {
-            try? FileManager.default.removeItem(at: ours)
-            try? FileManager.default.removeItem(at: legacy)
-        }
+        let (ours, legacy, cleanup) = makeDirs()
+        defer { cleanup() }
         try write(["apiKey": "gsk_old"], to: legacy.appendingPathComponent(AppInfo.settingsFileName))
 
         try FileManager.default.createDirectory(at: legacy, withIntermediateDirectories: true)

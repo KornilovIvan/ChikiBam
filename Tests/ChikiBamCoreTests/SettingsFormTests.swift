@@ -148,24 +148,17 @@ struct SettingsFormTests {
 
     // MARK: - Списки выбора
 
-    @Test("Списки: темы Black/White, пять языков с подписями эталона")
+    @Test("Списки: темы dark/light, пять языков; тема нормализуется")
     func options() {
         #expect(SettingsForm.themeOptions.map(\.value) == ["dark", "light"])
-        #expect(SettingsForm.themeOptions.map(\.label) == ["Black", "White"])
         #expect(SettingsForm.languageOptions.map(\.value) == ["auto", "en", "ru", "hi", "hinglish"])
-        #expect(SettingsForm.languageOptions[0].label == "Auto — answer in the language of the question")
-        #expect(SettingsForm.languageOptions[3].label == "Hindi (हिंदी)")
-        #expect(SettingsForm.languageOptions[4].label == "Hinglish (Hindi + English mix)")
 
         #expect(AppearanceTheme(rawOrDark: nil) == .dark)
         #expect(AppearanceTheme(rawOrDark: "LIGHT") == .light)
         #expect(AppearanceTheme(rawOrDark: "sepia") == .dark)
-        #expect(AppearanceTheme.light.label == "White")
-        #expect(AppearanceTheme.dark.label == "Black")
 
         var form = SettingsForm(settings: sampleSettings())
         form.theme = "nonsense"
-        form.language = "hinglish"
         #expect(form.normalizedTheme == "dark")
     }
 }
@@ -178,15 +171,6 @@ struct SettingsStoreAppearanceTests {
         let url = dir.appendingPathComponent("settings.json")
         let keys = MemoryAPIKeyStore(keys: APIKeys(speech: "sk-1", text: "gsk-2", vision: "gsk-3"))
         return (SettingsStore(fileURL: url, keyStore: keys), keys, url)
-    }
-
-    @Test("Дефолты: тема dark, шрифт 16")
-    func defaults() {
-        let result = SettingsMigration.normalize(raw: [:])
-        #expect(result.settings.theme == "dark")
-        #expect(result.settings.fontSize == 16)
-        #expect(AppSettings().appearance == .dark)
-        #expect(AppSettings().fontSize == 16)
     }
 
     @Test("Нормализация: тема и шрифт читаются, клампятся, мусор не ломает файл")

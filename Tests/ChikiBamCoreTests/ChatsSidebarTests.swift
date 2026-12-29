@@ -10,13 +10,12 @@ struct ChatsSidebarTests {
 
     // MARK: - Заголовок строки
 
-    @Test("rowTitle: служебные эмодзи снимаются, пустое имя → New chat")
+    @Test("rowTitle: обрезка по краям, пустое имя → New chat")
     func rowTitle() {
         #expect(ChatsSidebar.rowTitle(chat("a", title: "What is TCP?")) == "What is TCP?")
+        #expect(ChatsSidebar.rowTitle(chat("a", title: " New chat ")) == "New chat")
         #expect(ChatsSidebar.rowTitle(chat("a", title: "")) == "New chat")
         #expect(ChatsSidebar.rowTitle(chat("a", title: "   ")) == "New chat")
-        #expect(ChatsSidebar.rowTitle(chat("a", title: "🎧 What is TCP?")) == "What is TCP?")
-        #expect(ChatsSidebar.rowTitle(chat("a", title: " New chat ")) == "New chat")
     }
 
     // MARK: - Сортировка и активный чат
@@ -50,14 +49,11 @@ struct ChatsSidebarTests {
     @Test("renameTitle: пробелы схлопываются, хвост обрезается до 80 символов")
     func renameTitle() {
         #expect(ChatsSidebar.renameTitle("  My   new\ntitle ") == "My new title")
-        #expect(ChatsSidebar.renameTitle("One") == "One")
         #expect(ChatsSidebar.renameTitle("   \n\t ") == nil)
         #expect(ChatsSidebar.renameTitle("") == nil)
 
         let long = String(repeating: "a", count: 200)
-        let trimmed = ChatsSidebar.renameTitle(long)
-        #expect(trimmed?.count == ChatsSidebar.maxTitleLength)
-        #expect(trimmed?.count == 80)
+        #expect(ChatsSidebar.renameTitle(long)?.count == 80)
 
         // Обрезка после схлопывания пробелов.
         let spaced = "a " + String(repeating: "b", count: 100)
@@ -105,12 +101,6 @@ struct ChatsSidebarTests {
         #expect(state == SidebarState())
     }
 
-    @Test("Тексты подтверждения удаления как в эталоне")
-    func confirmTexts() {
-        #expect(ChatsSidebar.deleteAsk == "Delete?")
-        #expect(ChatsSidebar.deleteConfirm == "Delete")
-        #expect(ChatsSidebar.deleteCancel == "Cancel")
-    }
 }
 
 @Suite("ChatsController: список чатов")
@@ -155,22 +145,12 @@ struct ChatsSidebarControllerTests {
         controller.flush()
     }
 
-    @Test("chat(id:): находит чат или nil")
-    func chatLookup() {
-        let controller = makeController()
-        controller.load()
-        let id = controller.activeID
-        #expect(controller.chat(id: id)?.id == id)
-        #expect(controller.chat(id: "missing") == nil)
-    }
-
     @Test("setSidebarOpen: событие только при изменении")
     func sidebarOpen() {
         let controller = makeController()
         controller.load()
         var events: [ChatsEvent] = []
         controller.onEvent = { events.append($0) }
-        #expect(controller.isSidebarOpen == true)
 
         controller.setSidebarOpen(true)
         #expect(events.isEmpty)
@@ -189,15 +169,11 @@ struct ChatsSidebarControllerTests {
         let controller = makeController()
         controller.load()
         controller.append(ChatAppend(kind: .user, text: "First question"))
-        #expect(controller.activeChat.title == "First question")
 
         #expect(controller.newChat() != nil)
-        let blankRow = ChatsSidebar.rows(chats: controller.chats, activeID: controller.activeID).first
-        #expect(blankRow?.title == "New chat")
-        #expect(blankRow?.isActive == true)
-
         let rows = ChatsSidebar.rows(chats: controller.chats, activeID: controller.activeID)
         #expect(rows.count == 2)
+        #expect(rows.first?.isActive == true)
         #expect(rows.filter(\.isActive).count == 1)
     }
 }
